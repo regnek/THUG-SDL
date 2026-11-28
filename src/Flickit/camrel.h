@@ -175,10 +175,58 @@ namespace CamRel {
 	enum { kFvfPositionMask = 0x400E, kFvfXyz = 0x002, kUsageDynamic = 0x200 };
 	static const double kNear = 1024.0;     // middles nearer the origin than this, along every axis, stay as they are
 
+	// Why a mesh is left as it is: the first of the rules it does not meet (kTaken: it meets them all).
+	// kNearOrigin is the game side's, for a middle that FarEnough keeps where it is.
+	enum Why {
+		kTaken = 0, kBuffers, kAnimated, kWibble, kMatrix, kFormat, kNoCopy, kSpecial, kDynamic, kNoBuffer, kSize, kNearOrigin,
+		kWhyCount
+	};
+
+	inline const char* WhyName(int why) {
+		static const char* const names[kWhyCount] = {
+			"taken", "more than one buffer", "rewritten each frame", "colours that wibble", "a matrix of its own",
+			"not a plain position first", "no copy in memory", "the game's special buffer", "a buffer written every frame (DYNAMIC)",
+			"no buffer on the card", "less than a vertex", "its middle near the origin",
+		};
+		return why >= 0 && why < kWhyCount ? names[why] : "?";
+	}
+
+	inline int WhyLeft(const MeshInfo& m) {
+		if (m.buffers != 1) {
+			return kBuffers;
+		}
+		if (m.animated != 0) {
+			return kAnimated;
+		}
+		if (m.wibble != 0) {
+			return kWibble;
+		}
+		if (m.matrix != -1) {
+			return kMatrix;
+		}
+		if ((m.fvf & kFvfPositionMask) != kFvfXyz || m.stride < 12 || (m.stride & 3) != 0) {
+			return kFormat;
+		}
+		if ((m.vbufFlags & 1) || !m.hasCopy) {
+			return kNoCopy;
+		}
+		if (m.vbufFlags & 2) {
+			return kSpecial;
+		}
+		if (m.usage & kUsageDynamic) {
+			return kDynamic;
+		}
+		if (!m.hasBuffer) {
+			return kNoBuffer;
+		}
+		if (m.size < m.stride) {
+			return kSize;
+		}
+		return kTaken;
+	}
+
 	inline bool Qualifies(const MeshInfo& m) {
-		return m.buffers == 1 && m.animated == 0 && m.wibble == 0 && m.matrix == -1 && (m.fvf & kFvfPositionMask) == kFvfXyz &&
-			m.stride >= 12 && (m.stride & 3) == 0 && (m.vbufFlags & 3) == 0 && (m.usage & kUsageDynamic) == 0 &&
-			m.hasCopy && m.hasBuffer && m.size >= m.stride;
+		return WhyLeft(m) == kTaken;
 	}
 
 	inline bool FarEnough(const double c[3]) {

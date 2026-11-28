@@ -78,6 +78,10 @@ they have to keep to what the game's code expects there, whatever the compiler m
   trigger       jumped to from the start of the game's run of a touched trigger face's script, which
                 pops four arguments (this in ecx): every return is ret 10h. It finds the face's node
                 with the game's own look-up of a node by its name (drive_game.cpp)
+  far detail    jumped to from the start of the scene draw's test of each mesh (469 NOPs in this exe),
+                which its four callers call with three arguments and pop themselves: the answer in al,
+                every return is a plain ret. It reads the view the scene is drawn with and a scene's
+                move (fardetail_game.cpp)
 
 The functions are found without symbols: their addresses are in the DLL's relocation table (they are
 handed to patchCall), and each one refers to the address of the game function it stands in for. The
@@ -120,6 +124,8 @@ POSE_BLEND = 0x00431B60
 GAME_FREE = 0x005F9924
 SETUP_BACK = 0x004B6291
 FIND_NAMED_NODE = 0x00530AE0
+SCENE_VIEW = 0x0072DE50
+SCENE_MOVE = 0x0074580C
 
 # push ecx / push edx / push esi / call ... / add esp, 4 / pop edx / pop ecx / ret
 RAIL_CATCH_PATTERN = bytes.fromhex("515256e8") + b"...." + bytes.fromhex("83c4045a59c3")
@@ -176,6 +182,8 @@ NAMES = {
     GAME_FREE: "the game's free",
     SETUP_BACK: "the end of the mesh setup, after the two instructions jumped over",
     FIND_NAMED_NODE: "the look-up of a node by its name",
+    SCENE_VIEW: "the view the scene is drawn with",
+    SCENE_MOVE: "a scene's move",
 }
 
 
@@ -421,6 +429,7 @@ def check(path):
     trigger = []
     mesh_draw, mesh_setup, copy_free = [], [], []
     frame_end = []
+    far_detail = []
     for p in sorted(set(dll.entry(p) for p in pointers)):
         if matches(dll, p, RAIL_CATCH_PATTERN, (4, 8)):
             catch.append(p)
@@ -481,6 +490,8 @@ def check(path):
             blend_start.append((p, insns))
         elif POSE_BLEND in refs:
             pose.append((p, insns))
+        elif SCENE_MOVE in refs:
+            far_detail.append((p, insns))
         elif GAME_FREE in refs:
             copy_free.append((p, insns))
         elif FIND_NAMED_NODE in refs:
@@ -705,6 +716,17 @@ def check(path):
         tail = insns and insns[-1].mnemonic == "jmp"
         if any(r != 0 for r in rets) or (not rets and not tail):
             problems.append("the copy free hook returns with %s, not with a plain ret" % rets)
+
+    # --- far detail
+    if len(far_detail) != 1:
+        problems.append("the far detail hook was found %d times" % len(far_detail))
+    for p, insns in far_detail:
+        show(dll, "far detail hook at %08X" % p, insns)
+        rets = returns(insns)
+        if not rets or any(r != 0 for r in rets):
+            problems.append("the far detail hook returns with %s, not with a plain ret" % rets)
+        if SCENE_VIEW not in dll.game_refs(insns):
+            problems.append("the far detail hook does not read the view the scene is drawn with")
 
     # --- frame end (the map)
     if len(frame_end) != 1:

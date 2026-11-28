@@ -4,6 +4,7 @@
 
 #include "frames.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -151,6 +152,8 @@ static Frames::FrameTimes Plain(double ms) {
 	f.before = f.drawing = f.after = f.inDraw = f.ownDraw = -1.0;
 	f.draws = 0;
 	f.shifted = 0;
+	f.leftOut = 0;
+	f.shown = false;
 	return f;
 }
 
@@ -227,14 +230,15 @@ static void TestPace() {
 		f.ownDraw = 0.5;
 		f.draws = 3000 + 100 * (uint32_t)i;
 		f.shifted = 2000;
+		f.shown = true;
 		pace.Frame(f);
 	}
 	pace.Frame(Plain(20.0));        // one without its parts (nothing drawn)
 	p = pace.Sum();
-	Check(p.frames == 11 && p.parted == 10 && p.mostDraws == 3900 && p.draws == 34500 && p.shifted == 20000, "pace: draws and parts summed");
+	Check(p.frames == 11 && p.parted == 10 && p.shown == 10 && p.mostDraws == 3900 && p.draws == 34500 && p.shifted == 20000, "pace: draws and parts summed");
 	Check(p.longest == 20.0 && p.longestBefore == 6.0 && p.longestDrawing == 10.0 && p.longestAfter == 4.0, "pace: the longest frame's parts");
 	Frames::FormatPeriod(text, sizeof(text), p, 0.22);
-	Check(std::strstr(text, "the longest 20 ms (6 of it before the level is drawn, 10 drawing, 4 after); 0 over 33 ms") != 0, "pace: the longest frame's parts in words");
+	Check(std::strstr(text, "the longest 20 ms (6 of it before the level is drawn, 10 drawing, 4 after); 10 of them") != 0, "pace: the longest frame's parts in words");
 	{
 		Frames::FrameTimes hitch = Plain(250.0);
 		hitch.before = 230.0;
@@ -250,8 +254,50 @@ static void TestPace() {
 		Check(q.longest == 250.0 && q.longestBefore == 230.0 && q.longestAfter == 5.0, "pace: a hitch keeps its own parts");
 	}
 	Frames::FormatPeriod(text, sizeof(text), p, 0.22);
-	Check(std::strstr(text, "; 3136 meshes drawn a frame (3900 at most), 1818 of them relative to their middles; of a frame: 6.0 ms before the level is drawn, 10.0 ms drawing (7.0 in Direct3D's draw calls, 0.50 the mod's own work for them), 4.0 ms after") != 0,
+	Check(std::strstr(text, "; 3450 meshes drawn a frame drawn (3900 at most), 2000 of them relative to their middles; of a frame: 6.0 ms before the level is drawn, 10.0 ms drawing (7.0 in Direct3D's draw calls, 0.50 the mod's own work for them), 4.0 ms after") != 0,
 		"pace: the parts in words");
+	Check(std::strstr(text, "the longest 20 ms (6 of it before the level is drawn, 10 drawing, 4 after); 10 of them drawn (45 a second); 0 over 33 ms") != 0,
+		"pace: the frames drawn in words");
+	// the game's way when it is behind: sixty frames a second, of which only some are drawn
+	{
+		Frames::Pace skip;
+		for (int i = 0; i < 600; i++) {
+			Frames::FrameTimes f = Plain(i % 2 ? 30.0 : 10.0 / 3.0);
+			f.shown = (i % 2) != 0;
+			if (f.shown) {
+				f.before = 2.0;
+				f.drawing = 26.0;
+				f.after = 2.0;
+				f.inDraw = 8.0;
+				f.ownDraw = 0.2;
+				f.draws = 3000;
+				f.leftOut = 1500;
+			}
+			skip.Frame(f);
+		}
+		const Frames::Period q = skip.Sum();
+		Check(q.frames == 600 && q.shown == 300 && q.over33 == 0 && q.longest == 30.0, "pace: half the frames drawn, none over 33 ms");
+		Check(Frames::DrawnEach(q) > 33.3 && Frames::DrawnEach(q) < 33.4 && Frames::Slow(q), "pace: thirty drawn a second is slow, sixty frames or not");
+		Frames::FormatPeriod(text, sizeof(text), q, 10.0);
+		Check(std::strstr(text, "600 frames in 10.0 s: 16.7 ms each (60 a second)") == text && std::strstr(text, "; 300 of them drawn (30 a second); 0 over 33 ms") != 0,
+			"pace: the frames drawn in words");
+		Check(std::strstr(text, "; 3000 meshes drawn a frame drawn (3000 at most), 0 of them relative to their middles, 1500 more left out far away") != 0,
+			"pace: the meshes of a frame drawn, and those far detail left out");
+		Frames::Pace smooth;
+		for (int i = 0; i < 600; i++) {
+			Frames::FrameTimes f = Plain(16.7);
+			f.shown = true;
+			smooth.Frame(f);
+		}
+		Check(!Frames::Slow(smooth.Sum()) && std::fabs(Frames::DrawnEach(smooth.Sum()) - 16.7) < 1e-9, "pace: sixty drawn a second is not slow");
+		Frames::Pace fifty;
+		for (int i = 0; i < 500; i++) {
+			Frames::FrameTimes f = Plain(i % 5 == 4 ? 2.0 : 20.0);
+			f.shown = i % 5 != 4;
+			fifty.Frame(f);
+		}
+		Check(Frames::Slow(fifty.Sum()) && Frames::DrawnEach(fifty.Sum()) == 20.5, "pace: under fifty drawn a second is slow");
+	}
 	// cut short to a small buffer, not past its end
 	char* small = new char[40];
 	const size_t n = Frames::FormatPeriod(small, 40, p, 0.22);

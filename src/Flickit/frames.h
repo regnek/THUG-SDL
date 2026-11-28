@@ -209,11 +209,16 @@ namespace Frames {
 		double ownDraw;         // of the drawing: the mod's own work around each of those calls
 		uint32_t draws;         // meshes drawn
 		uint32_t shifted;       // of them, drawn relative to their middles
+		uint32_t leftOut;       // meshes the game would have drawn, left out by far detail
+		bool shown;             // the frame was drawn and shown (when the game is behind, it skips the drawing)
 	};
 
-	// What a stretch of frames came to
+	// What a stretch of frames came to. A frame is the game's: its logic runs 60 times a second, and when the
+	// drawing does not keep up it skips the drawing of a frame (four in a row at most), so the frames drawn
+	// can be far fewer than the frames.
 	struct Period {
 		uint32_t frames;        // those counted
+		uint32_t shown;         // of them, drawn and shown
 		uint32_t gaps;          // those too long to be frames, left out of everything else
 		double ms;              // the counted frames' time
 		double longest;
@@ -224,6 +229,7 @@ namespace Frames {
 		double before, drawing, after, inDraw, ownDraw;
 		uint64_t draws;
 		uint64_t shifted;
+		uint64_t leftOut;
 		uint32_t mostDraws;
 	};
 
@@ -244,6 +250,7 @@ namespace Frames {
 				return;
 			}
 			m_p.frames++;
+			m_p.shown += f.shown ? 1 : 0;
 			m_p.ms += f.whole;
 			if (f.whole > m_p.longest) {
 				m_p.longest = f.whole;
@@ -258,6 +265,7 @@ namespace Frames {
 			m_ms[whole < kMs - 1 ? whole : kMs - 1]++;
 			m_p.draws += f.draws;
 			m_p.shifted += f.shifted;
+			m_p.leftOut += f.leftOut;
 			if (f.draws > m_p.mostDraws) {
 				m_p.mostDraws = f.draws;
 			}
@@ -291,13 +299,22 @@ namespace Frames {
 		uint32_t m_ms[kMs];     // how many frames took each whole number of ms (the last: that and longer)
 	};
 
-	// Worth a report: 25 ms a frame and more, a twentieth of the frames (and three at least) over 33 ms, or one
-	// of 100 ms
+	// The time from one frame drawn to the next: by the frames drawn when they were counted (the hook at the
+	// end of the drawing is in), else by all the frames
+	inline double DrawnEach(const Period& p) {
+		if (p.shown) {
+			return p.ms / p.shown;
+		}
+		return p.frames ? p.ms / p.frames : 0.0;
+	}
+
+	// Worth a report: fewer than 50 frames drawn a second, a twentieth of the frames (and three at least) over
+	// 33 ms, or one of 100 ms
 	inline bool Slow(const Period& p) {
 		if (p.frames == 0) {
 			return false;
 		}
-		return p.ms / p.frames >= 25.0 || (p.over33 >= 3 && p.over33 * 20 >= p.frames) || p.longest >= 100.0;
+		return DrawnEach(p) >= 20.0 || (p.over33 >= 3 && p.over33 * 20 >= p.frames) || p.longest >= 100.0;
 	}
 
 	// Which stretches are told. The first with frames enough to say anything, and after it one in every thirty
@@ -336,7 +353,7 @@ namespace Frames {
 				return NO;
 			}
 			m_run++;
-			const double each = p.ms / p.frames;
+			const double each = DrawnEach(p);
 			const bool worse = each > m_each * 4.0 / 3.0 || p.longest > m_longest * 2.0;
 			if (!next && (m_told >= kMost || !(m_run <= 3 || m_run % 6 == 0 || worse))) {
 				return NO;
@@ -381,13 +398,20 @@ namespace Frames {
 			n += Str::Format(out + n, size - n, " (%.0f of it before the level is drawn, %.0f drawing, %.0f after)", p.longestBefore, p.longestDrawing,
 				p.longestAfter);
 		}
+		if (p.shown) {
+			n += Str::Format(out + n, size - n, "; %u of them drawn (%.0f a second)", p.shown, p.ms > 0.0 ? 1000.0 * p.shown / p.ms : 0.0);
+		}
 		n += Str::Format(out + n, size - n, "; %u over 33 ms, %u over 50, %u over 100", p.over33, p.over50, p.over100);
 		if (p.gaps) {
 			n += Str::Format(out + n, size - n, "; %u stretches of five seconds and more left out (a load, the window away)", p.gaps);
 		}
 		if (p.draws) {
-			n += Str::Format(out + n, size - n, "; %.0f meshes drawn a frame (%u at most), %.0f of them relative to their middles",
-				(double)p.draws / p.frames, p.mostDraws, (double)p.shifted / p.frames);
+			const double per = (double)(p.shown ? p.shown : p.frames);
+			n += Str::Format(out + n, size - n, "; %.0f meshes drawn a frame%s (%u at most), %.0f of them relative to their middles",
+				(double)p.draws / per, p.shown ? " drawn" : "", p.mostDraws, (double)p.shifted / per);
+			if (p.leftOut) {
+				n += Str::Format(out + n, size - n, ", %.0f more left out far away", (double)p.leftOut / per);
+			}
 		}
 		if (p.parted) {
 			const double k = 1.0 / p.parted;

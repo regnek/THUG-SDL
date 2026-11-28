@@ -41,9 +41,51 @@ D-pad down / P             the list of the players there
 D-pad (card or list up)    up / down choose, right selects, left closes
 F6 (keyboard)              start / stop recording a run for the fake players
 F5 (keyboard)              the clock two hours on (day and night)
+F8 (keyboard)              far detail off / on, to compare
 
-New in this build: a hill does not turn him round
--------------------------------------------------
+New in this build: a better frame rate in the joined world
+----------------------------------------------------------
+Your log showed where the time goes. In the slow places the game drew 3000
+to 7000 meshes a frame; where it ran smooth, about 600. THUG draws
+everything in view however far away it is, and in the joined world a look
+toward the other districts puts thousands of far-off meshes in view that
+are a few pixels on screen. Each costs the processor as much as one up
+close: the game's own work, Direct3D's and the graphics driver's. The game
+keeps its clock at 60 a second and skips the drawing when it falls behind,
+so in those places you saw 17 to 25 frames a second. The camera-relative
+drawing was not it: the mod's own work is 1 to 3 percent of a frame.
+
+Now:
+  - Far detail: past 8000 units a mesh smaller than 8 pixels on screen
+    (its radius) is not drawn. Big buildings far off stay; a bench or a
+    sign far off goes. A mesh the size of a car is drawn out to about
+    22000 units, one the size of a house to about 88000. Worked out from
+    the level's own meshes: a third fewer draws in the busiest views. Not
+    measured in the game.
+  - For every frame drawn, the game ran each of the joined world's 23613
+    meshes through a function that is 469 NOPs and nothing else, about 2
+    to 3 ms of every frame in your log. It is skipped now.
+  - F8 switches far detail off and on, to compare. In [Render]:
+      FarDetail=8        pixels; 0 draws everything, as before
+      FarDetailNear=8000 within this every mesh is drawn
+      DrawDistance=0     0: no limit; 30000, say, draws nothing farther
+      FarDetailKey=65    F8 (an SDL scancode; 0: no key)
+    Add them or leave them out. F9 re-reads them while you play.
+  - The watch on the frames counts the frames that are drawn now ("...
+    of them drawn (N a second)") and the meshes far detail left out.
+  - Camera-relative drawing took none of the level's meshes in your
+    session, so F7 had nothing to switch. The log says why now, once the
+    level is loaded. While it has none it no longer looks anything up for
+    every mesh drawn.
+  - The hill fix from the last build is in this one too.
+  - Not tried in the game.
+
+What to do: play where it was slow. If it still is, send
+flickit_watchdog.txt again. F8, 15 seconds, F8 in a slow place compares
+far detail off and on there.
+
+A hill does not turn him round (the last build)
+-----------------------------------------------
 You said: skating up a hill, you stop, start pushing again, and the skater
 turns the other way because of the incline.
 
@@ -69,7 +111,7 @@ Now:
     got bad.
   - Not tried in the game.
 
-A watch on the frames (the last build)
+A watch on the frames (two builds ago)
 --------------------------------------
 You said the frame rate gets really bad sometimes. This build does not make
 it better yet. It finds out where the time goes, so that the fix is for the
@@ -101,8 +143,8 @@ compare with.
     is on by default.
   - Not tried in the game.
 
-The code swept and cleaned (two builds ago)
--------------------------------------------
+The code swept and cleaned (three builds ago)
+---------------------------------------------
 Nothing new to play. You asked for a sweep of all the code for bugs,
 repeats and leftovers, and a clean-up. What changes for you:
   - A report could end the game. The watchdog wrote its report of numbers
@@ -130,8 +172,8 @@ repeats and leftovers, and a clean-up. What changes for you:
     mistake of this clean-up: the build before it is commit 39ac25b.
   - You tried it: everything works as before.
 
-The crashes while driving, found (three builds ago)
----------------------------------------------------
+The crashes while driving, found (four builds ago)
+--------------------------------------------------
 Your crash driving the New Jersey police car into San Diego (at
 0x004515F7, a write of 0x001B003E) is the third of one kind, after the
 ones at 0x0041FBB3 and 0x0041CBC0, and this time the cause is found:
@@ -157,7 +199,7 @@ ones at 0x0041FBB3 and 0x0041CBC0, and this time the cause is found:
     back, crashes and all.
   - Not tried in the game yet.
 
-Triangle for real, and the car stays yours (four builds ago)
+Triangle for real, and the car stays yours (five builds ago)
 ------------------------------------------------------------
 Your notes: Triangle sent its signal 12 times and nothing happened, and
 the truck from San Diego went through everything in New Jersey.
@@ -177,8 +219,8 @@ the truck from San Diego went through everything in New Jersey.
     the crashes every 10 seconds you drive.
   - Not tried in the game yet.
 
-Watching for the crash, notes for Triangle and the crashes (five builds ago)
-----------------------------------------------------------------------------
+Watching for the crash, notes for Triangle and the crashes (six builds ago)
+---------------------------------------------------------------------------
 Your report: cars drove through each other, Triangle did not get you
 off the board, and the game crashed (at 0x0041CBC0, a read of
 0x003B007E), maybe after hitting a wall.
@@ -199,8 +241,8 @@ off the board, and the game crashed (at 0x0041CBC0, a read of
     it is.
   - Not tried in the game yet.
 
-Day and night, Triangle, L3 camera, running people over (six builds ago)
-------------------------------------------------------------------------
+Day and night, Triangle, L3 camera, running people over (seven builds ago)
+--------------------------------------------------------------------------
 What you asked for:
   - Day and night: a whole day goes by in 24 minutes of play (a game
     hour a minute), starting at 10 in the morning. The clock stops
@@ -240,7 +282,7 @@ What you asked for:
     night:" and "People:". Please send it if something looks wrong.
   - Not tried in the game yet.
 
-The crash after a car blew up, and the smoke and fire (seven builds ago)
+The crash after a car blew up, and the smoke and fire (eight builds ago)
 ------------------------------------------------------------------------
 Your report: no smoke or fire showed on the car, and the game crashed
 (at 0x00421BEA) after you got back on your board next to it.
@@ -258,8 +300,8 @@ Your report: no smoke or fire showed on the car, and the game crashed
     fireball is, and follow it. The smoke is a little thicker too.
   - Not tried in the game yet.
 
-Car crashes (eight builds ago)
-------------------------------
+Car crashes (nine builds ago)
+-----------------------------
 What you asked for: cars that hit each other, take damage, fly in a
 hard enough crash and catch fire, like in GTA.
   - Your car hits the cars on the street and the cars standing on
@@ -295,8 +337,8 @@ hard enough crash and catch fire, like in GTA.
     "Crashes:". Please send it if something looks wrong.
   - Not tried in the game yet.
 
-Skate while a card is open (nine builds ago)
---------------------------------------------
+Skate while a card is open (ten builds ago)
+-------------------------------------------
 Your notes on the build before: you could not skate with a card open, and
 A both picked in the card and pushed.
   - The card and the players list now use only the d-pad: up and down
@@ -313,8 +355,8 @@ A both picked in the card and pushed.
     of your skater's way.
   - Not tried in the game yet.
 
-The card lets the game run, logos, easier reach (ten builds ago)
-----------------------------------------------------------------
+The card lets the game run, logos, easier reach (eleven builds ago)
+-------------------------------------------------------------------
 Your notes on the last build:
   - The card no longer pauses the game. The other players skate on while
     it is up, as real ones would. While it is up the game gets nothing
@@ -343,7 +385,7 @@ Your notes on the last build:
     PlayersButton=12 (the d-pad's down), PlayersKey=19 (P).
   - Not tried in the game yet.
 
-The fake players skate their runs (eleven builds ago)
+The fake players skate their runs (twelve builds ago)
 -----------------------------------------------------
 Your report: a run you recorded had no skater on it, only people of
 the level in a T-pose, a new one every few seconds along its path.
@@ -369,8 +411,8 @@ the level in a T-pose, a new one every few seconds along its path.
   - The people from the last build go when the level loads again.
   - Not tried in the game yet.
 
-The crash at the highway barricades (twelve builds ago)
--------------------------------------------------------
+The crash at the highway barricades (thirteen builds ago)
+---------------------------------------------------------
 The crash driving into the barricades on Jersey's highway (at
 0x004110B3, "Read of 0x00000000"):
   - When a car's feelers or the skater touch a "trigger" face (one that
@@ -385,7 +427,7 @@ The crash driving into the barricades on Jersey's highway (at
     level too.
   - Not tried in the game yet.
 
-Fake players, to try the online mode from one end (thirteen builds ago)
+Fake players, to try the online mode from one end (fourteen builds ago)
 -----------------------------------------------------------------------
 Other skaters in your world, each with his card. For now they are fake:
 they skate runs you record yourself, with made-up names, sponsors,
@@ -423,8 +465,8 @@ needs a second player to try with.
     (floating, sunk, turned the wrong way) or in the wrong animation, a
     screenshot and the log lines that start "Players:" help.
 
-Three car fixes, and cars go back after two minutes (fourteen builds ago)
--------------------------------------------------------------------------
+Three car fixes, and cars go back after two minutes (fifteen builds ago)
+------------------------------------------------------------------------
 The three things from your last screenshots:
   - The crash on top of a car you had parked (at 0x004110B3): a parked
     cab has gap triggers on its roof, and the game looks for their
@@ -467,7 +509,7 @@ the level has one car fewer in its traffic.
     3600). 0 leaves the cars standing, as before.
   - Not tried in the game yet.
 
-A guard for the crash while driving (fifteen builds ago)
+A guard for the crash while driving (sixteen builds ago)
 --------------------------------------------------------
 The crash while driving (at 0x0041FBB3, "Read of 0x003B0042") was the
 game's pointer to its object manager, which every look-up of an object
@@ -488,8 +530,8 @@ box, so this build watches that pointer:
   - [Flickit] Guard=0 switches it off.
   - Not tried in the game yet.
 
-The drive prompt, and parked cars on the ground (sixteen builds ago)
---------------------------------------------------------------------
+The drive prompt, and parked cars on the ground (seventeen builds ago)
+----------------------------------------------------------------------
   - Near enough to a car to take it, the game's own "Press Circle to
     drive." box shows (the one its own drivable cars have). It goes
     when you move away.
@@ -498,15 +540,15 @@ The drive prompt, and parked cars on the ground (sixteen builds ago)
     body up on its springs, and the parked car was put there.
   - Not tried in the game yet.
 
-Circle takes a car (seventeen builds ago)
------------------------------------------
+Circle takes a car (eighteen builds ago)
+----------------------------------------
 Circle (B on an Xbox pad) by a car takes it, the button the game gets
 into its own drivable cars with ("Press Circle to drive"). The build
 before it used Triangle. Getting out is the game's own, as before:
 hold Triangle. A grab the triggers make (TriggerGrabs) takes no car:
 only the Circle button itself does.
 
-Cars (eighteen builds ago)
+Cars (nineteen builds ago)
 --------------------------
 Any car can be taken, like in GTA, a moving one too.
   - Walk or skate up to a car (near enough to touch it, from any side)
@@ -530,8 +572,8 @@ Any car can be taken, like in GTA, a moving one too.
   - [Flickit] Cars=0 switches it off. CarReach=45 is how near you have
     to be to a car's body, in game units (10 to 200).
 
-The map (nineteen builds ago)
------------------------------
+The map (twenty builds ago)
+---------------------------
 A map of the joined world from above, like Skate's, with spots to travel
 to.
   - Hold Back (the camera button) for a moment to open it; a tap still
@@ -558,8 +600,8 @@ to.
     MapKey=16 the key (an SDL scancode; 16 is M). With MapButton set to
     a button of its own, a press opens the map.
 
-More for the blue screen (nineteen builds ago)
-----------------------------------------------
+More for the blue screen (twenty builds ago)
+--------------------------------------------
 The blue screen came back with the watchdog in, so the watchdog now looks
 further and keeps what it sees. Not tried in the game yet.
   - Its notes go to flickit_watchdog.txt next to THUG-SDL.exe, each with
@@ -575,8 +617,8 @@ further and keeps what it sees. Not tried in the game yet.
     time it happened. F9 while the screen is blue adds where things
     stand at that moment.
 
-Camera-relative drawing (twenty builds ago)
--------------------------------------------
+Camera-relative drawing (twenty-one builds ago)
+-----------------------------------------------
 For the decals that still flash far from New Jersey (in Manhattan and
 Tampa). The game draws the level from points measured from New Jersey's
 middle; far out those are big numbers, and the card loses depth in the
@@ -596,7 +638,7 @@ Not tried in the game yet.
   - [Render] CameraRelative=0 leaves the game's drawing alone (from the
     next start); CameraRelativeKey=64 is F7 (an SDL scancode; 0: no key).
 
-Autosave (twenty-one builds ago)
+Autosave (twenty-two builds ago)
 --------------------------------
 The game keeps where the skater last was on the ground, and when the
 level loads again it puts him back there.
@@ -616,8 +658,8 @@ level loads again it puts him back there.
     name of their load script (load_NY, load_FL ...). Each keeps its own
     spot. Delete flickit_autosave.txt to start at the level's start.
 
-A watchdog for the blue screen (twenty-two builds ago)
-------------------------------------------------------
+A watchdog for the blue screen (twenty-three builds ago)
+--------------------------------------------------------
 The blue screen with the score still counting is the game drawing nothing
 but its clear colour: the skater's (or the camera's) numbers have stopped
 being numbers, and stay that way. This build watches them every frame.
@@ -634,8 +676,8 @@ being numbers, and stay that way. This build watches them every frame.
     exe keeps its large-address flag (the main block is 360 MB then). It
     tells whether the blue screen only happens with memory above 2 GB.
 
-A bigger main block for a bigger world (twenty-three builds ago)
-----------------------------------------------------------------
+A bigger main block for a bigger world (twenty-four builds ago)
+---------------------------------------------------------------
 The game loads a level's files into one block of memory, 360 MB in
 THUG-SDL. A level's scene file sits in it whole while the level loads,
 and New Jersey with Manhattan and Tampa at 4x is a 230 MB scene file, so
@@ -652,7 +694,7 @@ block 1024 MB. Without the flag nothing changes.
   - HighMemoryTest=1 can go back to 0 now: it holds all the address space
     below 2 GB, which a bigger block and the 4x textures need too.
 
-Room for a bigger world (twenty-four builds ago)
+Room for a bigger world (twenty-five builds ago)
 ------------------------------------------------
 Two more of the game's fixed limits, for a world made of more levels than
 New Jersey and Manhattan:
@@ -676,8 +718,8 @@ adds to every level for goals made in the goal editor.)
 BigNodeNames=0 or BigLights=0 under [Memory] in thugsdl.ini puts the
 game's own back.
 
-Room for two levels in one (twenty-five builds ago)
----------------------------------------------------
+Room for two levels in one (twenty-six builds ago)
+--------------------------------------------------
 The game keeps its scripts, and every level's list of rails, objects and
 restart points, in a heap of its own with fixed-size pools inside it, and
 every table it looks things up in takes its overflow from one more fixed
@@ -718,7 +760,7 @@ gives it 4 GB on a 64-bit Windows. Whether THUG copes with memory above
   - Undo: "Large address off.bat", or delete THUG-SDL.exe and rename
     THUG-SDL.exe.before-large-address back.
 
-The board's angle has its say in the grind (twenty-seven builds ago)
+The board's angle has its say in the grind (twenty-eight builds ago)
 --------------------------------------------------------------------
   - Coming in at an angle, the board was swung straight for whatever the
     stick asked for: a board that looked like a crooked came down a 50-50,
@@ -741,8 +783,8 @@ The board's angle has its say in the grind (twenty-seven builds ago)
   - The log line of every grind now says the board's angle to the rail,
     which end pointed onto it, and what the stick alone would have given.
 
-No balance meter on a rail (twenty-eight builds ago)
-----------------------------------------------------
+No balance meter on a rail (twenty-nine builds ago)
+---------------------------------------------------
   - Grinds and slides no longer show THUG's balance meter. The board
     cannot lose its balance on a rail, so the meter only ever sat in the
     middle.
@@ -750,8 +792,8 @@ No balance meter on a rail (twenty-eight builds ago)
   - GrindBalance=1 in the [Flickit] section gives grinds THUG's balance
     back, and the meter with it.
 
-The turn stays the trucks' (twenty-nine builds ago)
----------------------------------------------------
+The turn stays the trucks' (thirty builds ago)
+----------------------------------------------
   - The turn no longer drops into THUG's sharp turn now and then. THUG
     reads Down from how far down the stick is, whatever it does to the
     side, and from 40% of the way down that is Down. So a stick pushed
@@ -765,8 +807,8 @@ The turn stays the trucks' (twenty-nine builds ago)
     is THUG's own turning again; Steering=200 keeps the trucks and turns
     at speed about as tightly as THUG does.
 
-Off the rail like Skate (thirty builds ago)
--------------------------------------------
+Off the rail like Skate (thirty-one builds ago)
+-----------------------------------------------
   - When a grind runs out of speed, the board is pushed off to one side
     and the skater drops, as in Skate. Off a ledge he always goes over
     the edge, away from the top, and lands on the ground below; off a
@@ -785,7 +827,7 @@ Off the rail like Skate (thirty builds ago)
     "Flickit: out of speed on the rail: off to his left (away from the
     ledge; a surface on his right), 80 units/s sideways".
 
-Salads slow down on the rail (thirty-one builds ago)
+Salads slow down on the rail (thirty-two builds ago)
 ----------------------------------------------------
   - The FS and BS salad lost no speed on a rail: they lasted as long as
     the rail did. Now they slow down and step off like every other grind.
@@ -801,8 +843,8 @@ Salads slow down on the rail (thirty-one builds ago)
     script name; its script leaves the balance of the rail to a grind
     before it, so Flickit started it)".
 
-The flicks go by his feet (thirty-two builds ago)
--------------------------------------------------
+The flicks go by his feet (thirty-three builds ago)
+---------------------------------------------------
   - As in Skate, the kickflip goes toward the skater's heels. Left foot
     forward (a regular skater in his own stance): the kickflip is down,
     flick up-left, the heelflip up-right, the pop shove-it a drag to the
@@ -820,8 +862,8 @@ The flicks go by his feet (thirty-two builds ago)
     kickflip is ("Flickit: left foot forward (regular): the kickflip is the
     flick up-left") when he is first seen and whenever it changes.
 
-Nollies (thirty-three builds ago)
----------------------------------
+Nollies (thirty-four builds ago)
+--------------------------------
   - Push the right stick up and the skater goes into THUG's nollie stance
     and crouches, as deep as the stick is pushed (a third of the way is
     enough; further = a higher nollie).
@@ -842,15 +884,15 @@ Nollies (thirty-three builds ago)
   - With the console on, the log says "Flickit: the stick crouches up:
     nollie stance" and "Flickit: out of nollie stance".
 
-The crouch you see (thirty-four builds ago)
+The crouch you see (thirty-five builds ago)
 -------------------------------------------
   - The skater crouches as deep as the stick is pulled: a little at a third
     of the way, THUG's full crouch all the way down, and anything between.
     Easing the stick back up eases him back up. CrouchPose=0 in the
     [Flickit] section gives THUG's one crouch back.
 
-The stick (thirty-five builds ago)
-----------------------------------
+The stick (thirty-six builds ago)
+---------------------------------
   - Weak flicks count, as in Skate: a crouch starts a third of the way down,
     and a flick 40 percent of the way out pops. If your thugsdl.ini already
     has a [Flickit] section, change these four lines in it (the new section

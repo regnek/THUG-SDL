@@ -263,6 +263,33 @@ static void TestQualifies() {
 	m = Plain(); m.hasBuffer = false; caught += !CamRel::Qualifies(m); tried++;
 	m = Plain(); m.size = 20; caught += !CamRel::Qualifies(m); tried++;
 	Check(caught == tried, "each rule on its own keeps a mesh out");
+	// and says which one it was
+	struct Case { int why; void (*change)(CamRel::MeshInfo&); };
+	static const Case cases[] = {
+		{ CamRel::kBuffers, [](CamRel::MeshInfo& x) { x.buffers = 2; } },
+		{ CamRel::kAnimated, [](CamRel::MeshInfo& x) { x.animated = 1; } },
+		{ CamRel::kWibble, [](CamRel::MeshInfo& x) { x.wibble = 0x1234; } },
+		{ CamRel::kMatrix, [](CamRel::MeshInfo& x) { x.matrix = 3; } },
+		{ CamRel::kFormat, [](CamRel::MeshInfo& x) { x.fvf = 0x144; } },
+		{ CamRel::kFormat, [](CamRel::MeshInfo& x) { x.stride = 30; } },
+		{ CamRel::kNoCopy, [](CamRel::MeshInfo& x) { x.vbufFlags = 1; } },
+		{ CamRel::kNoCopy, [](CamRel::MeshInfo& x) { x.hasCopy = false; } },
+		{ CamRel::kSpecial, [](CamRel::MeshInfo& x) { x.vbufFlags = 2; } },
+		{ CamRel::kDynamic, [](CamRel::MeshInfo& x) { x.usage = 0x208; } },
+		{ CamRel::kNoBuffer, [](CamRel::MeshInfo& x) { x.hasBuffer = false; } },
+		{ CamRel::kSize, [](CamRel::MeshInfo& x) { x.size = 20; } },
+	};
+	int named = 0;
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		m = Plain();
+		cases[i].change(m);
+		named += CamRel::WhyLeft(m) == cases[i].why ? 1 : 0;
+	}
+	Check(named == (int)(sizeof(cases) / sizeof(cases[0])), "each rule on its own is named as the reason");
+	Check(CamRel::WhyLeft(Plain()) == CamRel::kTaken && std::strcmp(CamRel::WhyName(CamRel::kDynamic), "a buffer written every frame (DYNAMIC)") == 0
+		&& std::strcmp(CamRel::WhyName(99), "?") == 0, "the reasons' names");
+	m = Plain(); m.usage = 0x200; m.wibble = 7;
+	Check(CamRel::WhyLeft(m) == CamRel::kWibble, "of two reasons the first is named");
 	m = Plain(); m.vbufFlags = 4; m.usage = 8;
 	Check(CamRel::Qualifies(m), "a part of a shared buffer, written once, qualifies");
 

@@ -20,6 +20,7 @@
 #include "frames_game.h"
 #include "game.h"
 #include "patch.h"
+#include "str.h"
 #include "Logger/Logger.h"
 
 #define RENDER_SECTION "Render"
@@ -84,6 +85,11 @@ namespace CamRelGame {
 	static double s_newExtent = 0.0;       // the largest distance from a middle to a point
 	static double s_newFar = 0.0;          // the farthest middle (along an axis)
 	static uint32_t s_allMeshes = 0;
+	static uint32_t s_newAway = 0;         // meshes set up and left as they are since the last note,
+	static uint32_t s_away[CamRel::kWhyCount] = {};    // by the first rule each did not meet
+	static DWORD s_awayNoted = 0;          // when those were last told (once in 30 s at most: models are set up in play too)
+	static bool s_awayEver = false;
+	static volatile LONG s_count = 0;      // meshes registered now (read without the lock: none, nothing to look up)
 	static uint32_t s_partial = 0;         // uploads that were not whole vertices (the tail went as it was)
 	static volatile uint32_t s_draws = 0;  // every mesh drawn, for the watchdog
 	static bool s_toldWorld = false;
@@ -115,7 +121,7 @@ namespace CamRelGame {
 
 	// In the place of the memcpy in the game's two uploads: (dst, src, size), the caller pops.
 	static void* __cdecl UploadCopy(void* dst, const void* src, size_t n) {
-		if (s_on) {
+		if (s_on && s_count > 0) {
 			Locked locked;
 			const CamRel::Entry* e = s_registry.Find(src);
 			if (e) {
@@ -137,8 +143,14 @@ namespace CamRelGame {
 		{
 			Locked locked;
 			s_registry.Erase(p);
+			InterlockedExchange(&s_count, (LONG)s_registry.Count());
 		}
 		GameFree(p);
+	}
+
+	static void LeftAsItIs(int why) {
+		s_newAway++;
+		s_away[why >= 0 && why < CamRel::kWhyCount ? why : CamRel::kFormat]++;
 	}
 
 	// At the end of the mesh setup, with its mesh.
@@ -148,6 +160,7 @@ namespace CamRelGame {
 		}
 		void* vbuf = Ptr(mesh, MESH_VBUFS);
 		if (!vbuf) {
+			LeftAsItIs(CamRel::kNoBuffer);
 			return;
 		}
 		CamRel::MeshInfo m;
@@ -162,14 +175,21 @@ namespace CamRelGame {
 		m.hasCopy = Ptr(vbuf, VBUF_COPY) != NULL;
 		m.hasBuffer = Ptr(vbuf, VBUF_BUFFER) != NULL;
 		m.size = U32(vbuf, VBUF_SIZE);
-		if (!CamRel::Qualifies(m)) {
+		const int why = CamRel::WhyLeft(m);
+		if (why != CamRel::kTaken) {
+			LeftAsItIs(why);
 			return;
 		}
 		const uint8_t* copy = (const uint8_t*)Ptr(vbuf, VBUF_COPY);
 		const uint32_t count = m.size / m.stride;
 		CamRel::Entry e;
 		double extent = 0.0;
-		if (!CamRel::Center(copy, count, m.stride, e.c, &extent) || !CamRel::FarEnough(e.c)) {
+		if (!CamRel::Center(copy, count, m.stride, e.c, &extent)) {
+			LeftAsItIs(CamRel::kSize);
+			return;
+		}
+		if (!CamRel::FarEnough(e.c)) {
+			LeftAsItIs(CamRel::kNearOrigin);
 			return;
 		}
 		e.vbuf = vbuf;
@@ -178,6 +198,7 @@ namespace CamRelGame {
 		{
 			Locked locked;
 			s_registry.Put(copy, e);
+			InterlockedExchange(&s_count, (LONG)s_registry.Count());
 		}
 		s_newMeshes++;
 		s_allMeshes++;
@@ -202,8 +223,24 @@ namespace CamRelGame {
 			Locked locked;
 			count = s_registry.Count();
 		}
-		Log::TypedLog(CHN_DLL, "CameraRelative: %u meshes (%u vertices) set up relative to their middles since the last note; middles up to %.0f out, points up to %.0f from their middle; %u registered%s\n",
-			s_newMeshes, s_newVertices, s_newFar, s_newExtent, (unsigned)count, s_on ? "" : " (switched off: drawn as the game does)");
+		char away[400] = "";
+		if (s_newAway) {
+			size_t n = Str::Format(away, sizeof(away), "; %u left as they are:", s_newAway);
+			for (int i = 1; i < CamRel::kWhyCount; i++) {
+				if (s_away[i]) {
+					n += Str::Format(away + n, sizeof(away) - n, " %u %s,", s_away[i], CamRel::WhyName(i));
+				}
+			}
+			if (n && away[n - 1] == ',') {
+				away[n - 1] = 0;
+			}
+		}
+		Log::TypedLog(CHN_DLL, "CameraRelative: %u meshes (%u vertices) set up relative to their middles since the last note; middles up to %.0f out, points up to %.0f from their middle; %u registered%s%s\n",
+			s_newMeshes, s_newVertices, s_newFar, s_newExtent, (unsigned)count, s_on ? "" : " (switched off: drawn as the game does)", away);
+		s_newAway = 0;
+		memset(s_away, 0, sizeof(s_away));
+		s_awayNoted = GetTickCount();
+		s_awayEver = true;
 		s_newMeshes = 0;
 		s_newVertices = 0;
 		s_newExtent = 0.0;
@@ -236,8 +273,9 @@ namespace CamRelGame {
 		IDirect3DDevice9* dev = call.dev;
 		CamRel::Entry entry;
 		bool registered = false;
-		// (a mesh the game writes to the card by itself each frame went there in world units)
-		if (s_on && mesh && U32(mesh, MESH_ANIMATED) == 0 && U32(mesh, MESH_WIBBLE) == 0) {
+		// (a mesh the game writes to the card by itself each frame went there in world units; with none
+		// registered there is nothing to look up)
+		if (s_on && s_count > 0 && mesh && U32(mesh, MESH_ANIMATED) == 0 && U32(mesh, MESH_WIBBLE) == 0) {
 			const uint32_t n = U8(mesh, MESH_BUFFERS);
 			const uint32_t i = CamRel::BoundBuffer(U8(mesh, MESH_BUFFER_INDEX), n);
 			void* vbuf = Ptr(mesh, MESH_VBUFS + 4 * i);
@@ -291,7 +329,7 @@ namespace CamRelGame {
 		const bool timed = FramesGame::Timing();
 		const uint64_t began = timed ? FramesGame::Tick() : 0;
 		s_draws++;
-		if (s_newMeshes) {
+		if (s_newMeshes || (s_newAway && (!s_awayEver || GetTickCount() - s_awayNoted >= 30000))) {
 			LogNew();
 		}
 		DrawCall call = { dev, type, base, minIndex, vertices, start, count, 0 };

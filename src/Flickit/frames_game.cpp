@@ -14,6 +14,7 @@
 #include "frames.h"
 #include "frames_game.h"
 #include "camrel_game.h"
+#include "fardetail_game.h"
 #include "flickit_game.h"
 #include "game.h"
 
@@ -24,7 +25,7 @@
 #endif
 
 namespace FramesGame {
-	DrawTally g_draw = { 0, 0, 0, 0, 0, 0 };
+	DrawTally g_draw = { 0, 0, 0, 0, 0, 0, 0 };
 
 	static const double kPeriodSeconds = FRAMES_PERIOD_SECONDS;
 	static const size_t kScanWords = 4096;          // of the stack, from its top, looked through for a caller
@@ -62,9 +63,10 @@ namespace FramesGame {
 		float pos[3];
 		bool driving;
 		bool relative;          // the level is drawn relative to the meshes' middles
+		char farDetail[120];    // what far detail does now (fardetail_game.h)
 	};
 	static Asked s_asked;
-	static char s_lines[8][1000];
+	static char s_lines[8][1200];
 	static int s_lineCount = 0;
 
 	static inline bool InCode(uint32_t a) {
@@ -254,13 +256,13 @@ namespace FramesGame {
 		const Asked& a = s_asked;
 		s_lineCount = 0;
 		if (a.tell) {
-			char text[700], where[120] = "";
+			char text[800], where[120] = "";
 			Frames::FormatPeriod(text, sizeof(text), a.period, a.seconds);
 			if (a.skaterKnown) {
 				Str::Format(where, sizeof(where), "; he was at (%.0f %.0f %.0f)%s", a.pos[0], a.pos[1], a.pos[2], a.driving ? ", driving" : "");
 			}
-			Line("Frames: %s: %s%s; the level drawn %s", a.slow ? "a slow stretch" : "a stretch to compare with", text, where,
-				a.relative ? "relative to the meshes' middles" : "as the game does");
+			Line("Frames: %s: %s%s; the level drawn %s; %s", a.slow ? "a slow stretch" : "a stretch to compare with", text, where,
+				a.relative ? "relative to the meshes' middles" : "as the game does", a.farDetail);
 			if (s_all.at.Total() >= 50) {
 				Tell(s_all, "all of it");
 			}
@@ -425,10 +427,11 @@ namespace FramesGame {
 			memcpy(a.pos, w.pos, sizeof(a.pos));
 			a.driving = w.driving;
 			a.relative = CamRelGame::On();
+			FarDetailGame::Describe(a.farDetail, sizeof(a.farDetail));
 			InterlockedExchange(&s_report, 1);
 		}
 		else if (tell) {
-			char text[700];
+			char text[800];
 			Frames::FormatPeriod(text, sizeof(text), p, seconds);
 			Game::Note("Frames: %s: %s\n", slow ? "a slow stretch" : "a stretch to compare with", text);
 		}
@@ -492,6 +495,8 @@ namespace FramesGame {
 			f.before = f.drawing = f.after = f.inDraw = f.ownDraw = -1.0;
 			f.draws = g_draw.draws;
 			f.shifted = g_draw.shifted;
+			f.leftOut = g_draw.leftOut;
+			f.shown = s_renderEndTsc > s_lastTsc && tsc > s_renderEndTsc;     // its drawing came to an end
 			// (the processor's ticks in ms, by this frame's own length)
 			const double ms = f.whole / (double)(tsc - s_lastTsc);
 			if (g_draw.draws && g_draw.first > s_lastTsc && s_renderEndTsc > g_draw.first && tsc > s_renderEndTsc) {
@@ -514,6 +519,7 @@ namespace FramesGame {
 		s_renderEndTsc = 0;
 		g_draw.draws = 0;
 		g_draw.shifted = 0;
+		g_draw.leftOut = 0;
 		g_draw.first = 0;
 		g_draw.inCall = 0;
 		g_draw.own = 0;

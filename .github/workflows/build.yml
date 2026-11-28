@@ -62,6 +62,8 @@ jobs:
           ./str_test
           g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I src/Flickit tests/frames_test.cpp -o frames_test
           ./frames_test
+          g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I src/Flickit tests/fardetail_test.cpp -o fardetail_test
+          ./fardetail_test
       - name: Flickit's car and player scripts
         run: |
           # the compiler gives the game's own compiled files for these sources (but for the order of the names)
