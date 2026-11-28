@@ -8,6 +8,7 @@
 #include "Mod/mod_template.h"
 #include "observemenu.h"
 #include "Flickit/guard_game.h"
+#include "Logger/Logger.h"
 
 #pragma data_seg (".d3d9_shared")
 HINSTANCE gl_hOriginalDll;
@@ -75,9 +76,45 @@ void InitInstance(HANDLE hModule) {
 	gl_hThisInstance = (HINSTANCE)  hModule;
 }
 
+// [Render] D3D9: another Direct3D 9 to draw with instead of the system's (a d3d9.dll such as DXVK's, the
+// 32-bit one), a path of its own or one from the game's folder. Empty (the default): the system's.
+static HMODULE LoadChosenD3D9() {
+	char configFile[MAX_PATH], chosen[MAX_PATH], path[MAX_PATH];
+	getConfigFilePath(configFile);
+	GetPrivateProfileStringA("Render", "D3D9", "", chosen, sizeof(chosen), configFile);
+	if (!chosen[0]) {
+		return NULL;
+	}
+	const bool full = chosen[0] == '\\' || chosen[0] == '/' || (chosen[0] && chosen[1] == ':');
+	if (full) {
+		strcpy_s(path, sizeof(path), chosen);
+	}
+	else {
+		GetModuleFileNameA(NULL, path, sizeof(path));
+		char* slash = strrchr(path, '\\');
+		if (slash) {
+			slash[1] = 0;
+		}
+		strcat_s(path, sizeof(path), chosen);
+	}
+	HMODULE dll = LoadLibraryA(path);
+	if (dll && GetProcAddress(dll, "Direct3DCreate9")) {
+		Log::TypedLog(CHN_DLL, "Direct3D: drawing with %s ([Render] D3D9), not the system's d3d9.dll\n", path);
+		return dll;
+	}
+	Log::TypedLog(CHN_DLL, "Direct3D: [Render] D3D9=%s could not be used (%s); drawing with the system's d3d9.dll\n", chosen,
+		dll ? "it has no Direct3DCreate9" : "it did not load");
+	if (dll) {
+		FreeLibrary(dll);
+	}
+	return NULL;
+}
+
 void LoadOriginalDll(void) {
     char buffer[MAX_PATH];
     
+	if (!gl_hOriginalDll) gl_hOriginalDll = LoadChosenD3D9();
+
     // Getting path to system dir and to d3d9.dll
 	GetSystemDirectory(buffer,MAX_PATH);
 

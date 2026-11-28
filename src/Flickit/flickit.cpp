@@ -1497,13 +1497,16 @@ namespace Flickit {
 	const float kTurnGrip = 0.8f;
 	const int kRollMostPercent = 400;
 	// Rolling back down a slope. THUG (physics.q): Physics_Ground_Gravity, against a brake of 900
-	// units/s2 (Physics_Brake_Acceleration). A road is no steeper than 22 degrees (sin 0.3746), and 2
-	// degrees (sin 0.0349) is where the game's own scripts start to call the ground a slope.
+	// units/s2 (Physics_Brake_Acceleration). A road is no steeper than 22 degrees (sin 0.3746). Down to a
+	// quarter of a degree (sin 0.00436) the hill can roll a board back past the game's turn (1 unit/s)
+	// before a push has its foot down: on New Jersey's street at 1.58 degrees, where it turned Kevin round,
+	// it takes 0.04 s. Flatter than that is the flat, where a board only rolls back off a wall or out of a
+	// landing.
 	const float kThugGroundGravity = 1000.0f;
 	const float kStandSpeed = 10.0f;
 	const float kRollBackFast = 300.0f;
 	const float kRollBackLong = 1.2f;
-	const float kRollBackSlopeLeast = 0.0349f;
+	const float kRollBackSlopeLeast = 0.00436f;
 	const float kRollBackSlopeMost = 0.3746f;
 	const int kSpinMostPercent = 400;
 

@@ -3588,13 +3588,14 @@ static void testRollingBack(const std::string& dir) {
 		RollBack r;
 		CHECK(r.Turn(100.0f, slope, dt, false, 0));            // switched off
 		CHECK(r.Turn(100.0f, 0.0f, dt, false, 100));           // the flat
-		CHECK(r.Turn(100.0f, 0.02f, dt, false, 100));          // one degree
+		CHECK(r.Turn(100.0f, 0.003f, dt, false, 100));         // a sixth of a degree: flat too
 		CHECK(r.Turn(100.0f, -0.17f, dt, false, 100));         // he faces down the slope
 		CHECK(r.Turn(100.0f, 0.5f, dt, false, 100));           // a bank of 30 degrees
 		CHECK(r.Turn(100.0f, 1.0f, dt, false, 100));           // a wall
 		CHECK(r.Turn(100.0f, (float)nan(""), dt, false, 100)); // not a number
 		CHECK(r.For() == 0.0f);
-		CHECK(!r.Turn(100.0f, kRollBackSlopeLeast, dt, false, 100));   // from 2 degrees
+		CHECK(!r.Turn(100.0f, kRollBackSlopeLeast, dt, false, 100));   // from a quarter of a degree
+		CHECK(!r.Turn(100.0f, 0.0276f, dt, false, 100));               // 1.58 degrees, the New Jersey street it turned Kevin round on
 		CHECK(!r.Turn(100.0f, kRollBackSlopeMost, dt, false, 100));    // to 22
 	}
 	{
@@ -3661,6 +3662,29 @@ static void testRollingBack(const std::string& dir) {
 			frames++;
 		}
 		CHECK(frames >= 71 && frames <= 72);
+	}
+	{
+		g_case = "rolling back: a push from a stop up the street it turned Kevin round on";
+		// 1.58 degrees: the brake lets go when the push is asked, and the hill takes the board back by
+		// 0.46 units/s a frame until the foot is down (a tenth of a second and more); the game would have
+		// turned him round past 1 unit/s, three frames in
+		const float street = 0.0276f;
+		RollBack r;
+		bool turned = false;
+		float back = 0.0f;
+		for (int i = 0; i < 12; i++) {
+			back += kThugGroundGravity * street * dt;
+			turned = turned || r.Turn(back, street, dt, true, 100);
+		}
+		CHECK(back > 5.0f && !turned);
+		// the same with the button let go before the foot came down: still a board that stands
+		RollBack let;
+		back = 0.0f;
+		for (int i = 0; i < 12; i++) {
+			back += kThugGroundGravity * street * dt;
+			turned = turned || let.Turn(back, street, dt, false, 100);
+		}
+		CHECK(!turned);
 	}
 	{
 		g_case = "rolling back: fast";

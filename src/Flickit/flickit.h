@@ -908,7 +908,7 @@ namespace Flickit {
 	extern const float kStandSpeed;           // units/s: a board no faster than this on the flat is standing
 	extern const float kRollBackFast;         // units/s: rolling back this fast he is turned round, pushing or not
 	extern const float kRollBackLong;         // s: rolling back for this long without a push he is turned round
-	extern const float kRollBackSlopeLeast;   // how far the way he faces points up, as the y of a unit: from 2 degrees ...
+	extern const float kRollBackSlopeLeast;   // how far the way he faces points up, as the y of a unit: from a quarter of a degree ...
 	extern const float kRollBackSlopeMost;    // ... to 22: steeper than that is a bank
 
 	// The speed up to which a board is standing: the game's brake stops one that slow dead (a

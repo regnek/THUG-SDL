@@ -278,7 +278,7 @@ A hill does not turn the skater round:
 
 - THUG turns a skater round the moment he rolls backwards at all (faster than an inch a second), unless he is braking. Its own skater, who kicks by himself, never notices. With Flickit's push the brake lets go when the button goes down, the hill takes the board back an inch before the foot has pushed, and the skater faced down the hill: a push from a stop on the way up a hill went down it.
 - Now he is left facing up a slope he rolls back down while he pushes, and for 1.2 seconds without a push. So the push goes up the hill. Rolling back faster than 300 units a second, or for longer than that with no push, he is turned round as THUG does it. While he stands on the slope the game's brake holds him, as before.
-- This is for slopes of 2 to 22 degrees that he faces up. On the flat, facing down a slope, and on a bank (anything steeper, where THUG's turn at the top is the way back down) nothing changes.
+- This is for slopes from a quarter of a degree to 22 degrees that he faces up. The first version began at 2 degrees, and a New Jersey street of 1.58 degrees still turned Kevin round: there the hill takes a board back past THUG's 1 unit/s in 0.04 s, before the push has its foot down. On the flat (where a board only rolls back off a wall or out of a landing), facing down a slope, and on a bank (anything steeper, where THUG's turn at the top is the way back down) nothing changes.
 - `RollBack` is how patient this is, in percent: 200 waits 2.4 seconds and for 600 units a second. 0 is THUG's own turn at once.
 
 THUG's levels were built for a skater who keeps his own speed and turns on a coin. Timed goals take pushing now, and a tight park is tighter. The three settings are separate so that each can be turned back by itself.
@@ -379,6 +379,11 @@ The rule sits where the game's scene draw (`0x004BB970`) asks one more question 
 | FarDetailKey | 65 | SDL scancode that switches far detail off and on, to compare (65 = F8, 0 = none) |
 
 F9 re-reads the three numbers. The log says what the rule does when the game starts and how far meshes of four sizes are drawn once the level is drawn.
+
+With the defaults the rule took 10 to 36% of the draws off in Kevin's second set of notes, and the worst views still drew 8000 meshes a frame: most of what such a view draws is New Jersey's own meshes within 8000 units, or big buildings far off. Each draw costs about 5 to 7 microseconds of the processor there (the game's own work for the mesh, Direct3D's and the driver's, and the lock Direct3D takes for every call: the device is made multithreaded, and the game's loading screen draws from a timer of its own at `0x0049B880`, so the lock has to stay). The game already keeps the last texture and render states it set and skips setting them again (`0x004B92F0`, `0x004B96D0`, `0x004B9320`).
+
+### Another Direct3D 9
+`D3D9` in `[Render]` names a Direct3D 9 to draw with instead of the system's: a `d3d9.dll` of another make (the 32-bit one of DXVK, say), by a path of its own or by one from the game's folder (`D3D9=dxvk\d3d9.dll`). Empty, the default, is the system's, as THUG-SDL has always loaded it (by its full path, so a `d3d9.dll` that is only put in the game's folder is not used). The log says which it draws with, and goes back to the system's if the one named does not load. Whether THUG runs well on another one has not been tried.
 
 ### The watch on the frames
 
