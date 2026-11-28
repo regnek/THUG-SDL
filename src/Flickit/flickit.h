@@ -134,6 +134,8 @@ namespace Flickit {
 		                      // (as watched in the game's: 7 to 12, and 31 to 34)
 		int coast;            // percent of Skate's rolling resistance, 0: THUG's own friction
 		int steering;         // percent of Skate's grip in a turn, 0: THUG's own turning
+		int rollBack;         // percent: how long a skater who has stopped on his way up a slope is left facing up
+		                      // it (see Rolling back down a slope below), 0: THUG turns him round at once
 
 		// Spinning in the air the Skate way (see Spinning in the air below). Needs the game hooks.
 		int spin;             // percent of Skate's turning in the air, 0: THUG's own
@@ -885,6 +887,53 @@ namespace Flickit {
 	// How fast a board turns once its trucks have settled: stick 0 to 1, speed in the game's
 	// units per second, the answer in radians per second
 	float TurnRate(float stick, float speed, int percent);
+
+	// ------------------------------------------------------------------------------------------
+	// Rolling back down a slope
+	//
+	// THUG turns a skater round the moment he rolls backwards (faster than Skater_Flip_Speed, 1
+	// unit a second), unless he brakes. Stopped on his way up a hill, its brake holds him. A push
+	// of Flickit's lets the brake go when the button goes down; the hill takes the board back an
+	// inch before the foot has pushed, and he faced down it: the push went down the hill. Skate's
+	// skater rolls back the way he stands.
+	//
+	// Here he is left facing up a slope he rolls back down for as long as he pushes, so that the
+	// push goes up the hill, and for a moment without a push. A board that rolls back fast, or for
+	// long with no push, is turned round as THUG does it. On the flat, on a slope he faces down,
+	// and on a face too steep to be a road (a bank, where THUG's turn at the top is the way back
+	// down) nothing changes.
+	// ------------------------------------------------------------------------------------------
+
+	extern const float kThugGroundGravity;    // units/s2 (Physics_Ground_Gravity): what pulls a board down a slope
+	extern const float kStandSpeed;           // units/s: a board no faster than this on the flat is standing
+	extern const float kRollBackFast;         // units/s: rolling back this fast he is turned round, pushing or not
+	extern const float kRollBackLong;         // s: rolling back for this long without a push he is turned round
+	extern const float kRollBackSlopeLeast;   // how far the way he faces points up, as the y of a unit: from 2 degrees ...
+	extern const float kRollBackSlopeMost;    // ... to 22: steeper than that is a bank
+
+	// The speed up to which a board is standing: the game's brake stops one that slow dead (a
+	// board of Flickit's that is faster rolls out). On a slope the board has one frame of the
+	// hill's pull in its speed whenever it is looked at, however well the brake holds it, so that
+	// much and half as much again is added. up: the y of the unit way the board points (up the
+	// slope or down it). dt: the frame, in seconds.
+	float StandSpeed(float up, float dt);
+
+	// One skater. Turn is called on every frame of the game's ground physics, where the game
+	// would turn him round.
+	class RollBack {
+	public:
+		RollBack();
+		void Reset();
+		// backward: his speed the way his back points, in the game's units per second (negative:
+		// he rolls forward). up: the y of the unit way he faces. dt: seconds. pushing: a push of
+		// Flickit's is under way. percent: Settings::rollBack. True: the game's own turn is to run.
+		bool Turn(float backward, float up, float dt, bool pushing, int percent);
+		// For the log and the tests: how long he has been rolling back without a push
+		float For() const { return m_for; }
+
+	private:
+		float m_for;
+	};
 
 	// ------------------------------------------------------------------------------------------
 	// Spinning in the air

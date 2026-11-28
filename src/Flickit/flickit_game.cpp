@@ -136,6 +136,12 @@ namespace FlickitGame {
 	// The turning of one frame on the ground, by Left and Right
 	typedef void(__thiscall* GroundTurn_t)(void* core);
 	static const GroundTurn_t GroundTurn = (GroundTurn_t)0x0055E790;
+	// A skater who rolls backwards on the ground, faster than Skater_Flip_Speed (1 unit/s), is turned
+	// round: his way forward and his side made their opposites, in his matrix and in the one the
+	// game shows him by. Not in a bail, not hanging on to a car, and not while he brakes (core +0x2EC,
+	// which the brake sets and the kick test clears).
+	typedef void(__thiscall* TurnIfBackwards_t)(void* core);
+	static const TurnIfBackwards_t TurnIfBackwards = (TurnIfBackwards_t)0x0055EE80;
 	// What that turning is done with: a vector turned about the upright axis, and a matrix
 	// turned about its own
 	typedef void(__thiscall* VectorTurn_t)(void* vector, float angle);
@@ -499,6 +505,9 @@ namespace FlickitGame {
 	static uint8_t* const kKickTestCall = (uint8_t*)0x0056E1CD;
 	static uint8_t* const kFrictionCall = (uint8_t*)0x0056E2BF;
 	static uint8_t* const kTurnCall = (uint8_t*)0x0056E81D;
+	// and after the turning, where no script has locked the way he travels: turn him round if he rolls
+	// backwards
+	static uint8_t* const kTurnRoundCall = (uint8_t*)0x0056E864;
 	// call should_kick, for the script command CanKick
 	static uint8_t* const kCanKickCall = (uint8_t*)0x0056747C;
 	// call "is this button down", for the script command Held with one button
@@ -549,6 +558,8 @@ namespace FlickitGame {
 		{ 0x0056E1C6, 12, { 0xC6, 0x86, 0xEC, 0x02, 0x00, 0x00, 0x00, 0xE8, 0x3E, 0xF2, 0xFE, 0xFF }, "kick test" },
 		{ 0x0056E2BD, 7, { 0x8B, 0xCE, 0xE8, 0xBC, 0x58, 0xFF, 0xFF }, "friction on the ground" },
 		{ 0x0056E81B, 7, { 0x8B, 0xCE, 0xE8, 0x6E, 0xFF, 0xFE, 0xFF }, "turning on the ground" },
+		{ 0x0056E859, 16, { 0x80, 0xBE, 0x4C, 0x03, 0x00, 0x00, 0x00, 0x75, 0x07, 0x8B, 0xCE, 0xE8, 0x17, 0x06, 0xFF, 0xFF }, "turned round when he rolls backwards: the call" },
+		{ 0x0055EE80, 18, { 0x83, 0xEC, 0x18, 0x56, 0x8B, 0xF1, 0x8B, 0x86, 0xD0, 0x04, 0x00, 0x00, 0x80, 0x78, 0x70, 0x00, 0x0F, 0x85 }, "turned round when he rolls backwards" },
 		{ 0x0056747C, 5, { 0xE8, 0x8F, 0x5F, 0xFF, 0xFF }, "CanKick" },
 		{ 0x004566C9, 8, { 0x50, 0x8B, 0xCE, 0xE8, 0x9F, 0xB3, 0xFF, 0xFF }, "Held" },
 		{ 0x00437E9A, 9, { 0x57, 0x8D, 0x4E, 0x20, 0xE8, 0x0D, 0x30, 0x0E, 0x00 }, "pad update" },
@@ -1049,6 +1060,7 @@ namespace FlickitGame {
 	// Rolling: the pushes and the turning of the skater Flickit drives
 	static Flickit::PushRun s_push;
 	static Flickit::Steer s_steer;
+	static Flickit::RollBack s_rollBack;
 	static bool s_pushAsked = false;     // since the last look the game's ground physics have asked about a kick
 	static int s_pushIdle = 0;           // looks in a row without that
 	static const int kPushIdleMost = 3;
@@ -1237,6 +1249,7 @@ namespace FlickitGame {
 			s_footWatching = false;
 			s_clock.Reset();
 			s_steer.Reset();
+			s_rollBack.Reset();
 			s_spin.Reset();
 			s_airSeen = false;
 			s_airIdle = 0;
@@ -1557,6 +1570,7 @@ namespace FlickitGame {
 		if (out.state != Flickit::STATE_GROUND || !out.skating) {
 			// What the trucks did before the board left the ground is history
 			s_steer.Reset();
+			s_rollBack.Reset();
 		}
 		out.pushSerial = s_push.Serial();
 		out.pushHeld = s_push.HeldFor();
@@ -2291,10 +2305,6 @@ namespace FlickitGame {
 		const float* velocity = (const float*)(skater + OBJECT_VELOCITY);
 		return std::sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
 	}
-
-	// Below this speed (units/s) a board that is rolling out is left to the game, which stops it
-	// and stands the skater up
-	static const float kStandSpeed = 10.0f;
 
 	// Stands where an input component is handed what one look at the controller gave. Same
 	// convention: this in ecx, one argument, which the callee takes off the stack.
@@ -3267,7 +3277,12 @@ namespace FlickitGame {
 				return false;
 			}
 		}
-		if (brake && !down && (s_frame.coast > 0 || s_frame.push > 0) && Speed(skater) > kStandSpeed) {
+		// Up to its standing speed (Flickit::StandSpeed: 10 units/s, and on a slope what the hill gives
+		// it in a frame) a board that is rolling out is left to the game, which stops it and stands the
+		// skater up
+		const float* forward = (const float*)(skater + OBJECT_FORWARD);
+		if (brake && !down && (s_frame.coast > 0 || s_frame.push > 0)
+			&& Speed(skater) > Flickit::StandSpeed(forward[1], *(const float*)(core + CORE_FRAME_LENGTH))) {
 			return false;   // nobody is braking: the board rolls out
 		}
 		return brake;
@@ -3875,6 +3890,38 @@ namespace FlickitGame {
 
 	/******************************************************************/
 	/*                                                                */
+	/*  Rolling: a hill does not turn him round                       */
+	/******************************************************************/
+
+	// Stands where the physics of the ground turn a skater round who rolls backwards. Same
+	// convention: this in ecx, no arguments, nothing answered. The game's own turns him the moment
+	// he rolls backwards at all, unless he brakes. Stopped on his way up a hill the brake holds him;
+	// a push of Flickit's lets the brake go (BrakeTestHook), the hill takes the board back before the
+	// foot has pushed, and he faced down the hill for the push. Flickit::RollBack says when the
+	// game's turn is to run: at once anywhere but on a slope he faces up, and there only once he
+	// rolls back fast, or for long without a push. Until then he rolls back the way he stands, and a
+	// push goes the way he faces: up the hill.
+	static void __fastcall TurnRoundHook(uint8_t* core) {
+		const uint8_t* skater = *(const uint8_t* const*)(core + COMPONENT_OBJECT);
+		if (!Drives(core) || s_frame.rollBack <= 0 || !skater) {
+			TurnIfBackwards(core);
+			return;
+		}
+		const float* velocity = (const float*)(skater + OBJECT_VELOCITY);
+		const float* forward = (const float*)(skater + OBJECT_FORWARD);
+		const float backward = -(velocity[0] * forward[0] + velocity[1] * forward[1] + velocity[2] * forward[2]);
+		const bool pushing = s_frame.push > 0 && (s_push.Active() || s_frame.pushHeld);
+		const float waited = s_rollBack.For();
+		if (s_rollBack.Turn(backward, forward[1], *(const float*)(core + CORE_FRAME_LENGTH), pushing, s_frame.rollBack)) {
+			if (backward > Flickit::kStandSpeed && forward[1] >= Flickit::kRollBackSlopeLeast && forward[1] <= Flickit::kRollBackSlopeMost) {
+				Log::TypedLog(CHN_SDL, "Flickit: he rolls back down a slope at %.0f units/s (%.1f s of it with no push): turned round\n", backward, waited);
+			}
+			TurnIfBackwards(core);
+		}
+	}
+
+	/******************************************************************/
+	/*                                                                */
 	/*  Spinning: the skater turns in the air the way Skate's does    */
 	/******************************************************************/
 
@@ -3974,6 +4021,7 @@ namespace FlickitGame {
 		patchCall(kHeldCall, (void*)&HeldHook);
 		patchCall(kFrictionCall, (void*)&FrictionHook);
 		patchCall(kTurnCall, (void*)&TurnHook);
+		patchCall(kTurnRoundCall, (void*)&TurnRoundHook);
 		patchCall(kPadUpdateCall, (void*)&PadUpdateHook);
 		patchCall(kAnimFinishedCall, (void*)&AnimFinishedHook);
 		patchCall(kAnimWaitCall, (void*)&AnimWaitHook);
@@ -3986,7 +4034,7 @@ namespace FlickitGame {
 		s_installed = true;
 		Log::TypedLog(CHN_SDL, "Flickit: grind hooks are in (rail catch, rail search, grind pick, rail balance, balance meter, rail boost)\n");
 		Log::TypedLog(CHN_SDL, "Flickit: jump hooks are in (gravity in the air, jump, jump speed)\n");
-		Log::TypedLog(CHN_SDL, "Flickit: rolling hooks are in (brake test, kick test, friction, turning, CanKick, Held, pad update, AnimFinished, animation wait)\n");
+		Log::TypedLog(CHN_SDL, "Flickit: rolling hooks are in (brake test, kick test, friction, turning, turned round, CanKick, Held, pad update, AnimFinished, animation wait)\n");
 		Log::TypedLog(CHN_SDL, "Flickit: spin hooks are in (turning in the air, spin rate)\n");
 		Log::TypedLog(CHN_SDL, "Flickit: crouch hooks are in (blend start, pose)\n");
 		return true;

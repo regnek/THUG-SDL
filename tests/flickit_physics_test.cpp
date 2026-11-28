@@ -3553,6 +3553,161 @@ static double stickSmallSlow(double t) { return t < -0.05 ? 0.0 : (t >= 0.0 ? 0.
 static double stickThrown28Before(double t) { return t >= -28.0 / 60.0 - 1e-6 ? 1.0 : 0.0; }
 static double stickThrown29Before(double t) { return t >= -29.0 / 60.0 - 1e-6 ? 1.0 : 0.0; }
 
+static void testRollingBack(const std::string& dir) {
+	g_case = "rolling back: THUG's own turn";
+	const std::string text = readFile(dir + "/physics.q");
+	if (!text.empty()) {
+		// THUG turns a skater round who rolls backwards faster than this: an inch a second
+		bool found = false;
+		const double flip = scriptNumber(text, "Skater_Flip_Speed", found);
+		CHECK(found);
+		CHECK(near(flip, 1.0, 1e-6));
+		// what pulls him down a slope, and the brake that holds him on any slope a board stands on
+		const double gravity = scriptNumber(text, "Physics_Ground_Gravity", found);
+		CHECK(found);
+		CHECK(near(-gravity, kThugGroundGravity, 1e-3));
+		const double brake = scriptNumber(text, "Physics_Brake_Acceleration", found);
+		CHECK(found);
+		CHECK(brake > kThugGroundGravity * kRollBackSlopeMost);
+	}
+	{
+		g_case = "rolling back: the speed of a board that stands";
+		CHECK(StandSpeed(0.0f, 1.0f / 60.0f) == kStandSpeed);                  // the flat: 10 units/s
+		CHECK(near(StandSpeed(0.17f, 1.0f / 60.0f), 10.0 + 1.5 * 170.0 / 60.0, 1e-3));
+		CHECK(StandSpeed(-0.17f, 1.0f / 60.0f) == StandSpeed(0.17f, 1.0f / 60.0f)); // down the slope as up it
+		CHECK(StandSpeed(0.26f, 0.05f) > 1000.0f * 0.26f * 0.05f);             // 15 degrees at 20 frames a second: a frame of the hill is under it
+		CHECK(StandSpeed(0.3f, 5.0f) == StandSpeed(0.3f, 0.1f));               // a frame is a tenth of a second at most
+		CHECK(StandSpeed(0.3f, -1.0f) == kStandSpeed);
+		CHECK(StandSpeed((float)nan(""), 0.02f) == kStandSpeed);
+		CHECK(StandSpeed(0.3f, (float)nan("")) == kStandSpeed);
+	}
+	const float dt = 1.0f / 60.0f;
+	const float slope = 0.17f;       // 10 degrees
+	{
+		g_case = "rolling back: where nothing changes";
+		RollBack r;
+		CHECK(r.Turn(100.0f, slope, dt, false, 0));            // switched off
+		CHECK(r.Turn(100.0f, 0.0f, dt, false, 100));           // the flat
+		CHECK(r.Turn(100.0f, 0.02f, dt, false, 100));          // one degree
+		CHECK(r.Turn(100.0f, -0.17f, dt, false, 100));         // he faces down the slope
+		CHECK(r.Turn(100.0f, 0.5f, dt, false, 100));           // a bank of 30 degrees
+		CHECK(r.Turn(100.0f, 1.0f, dt, false, 100));           // a wall
+		CHECK(r.Turn(100.0f, (float)nan(""), dt, false, 100)); // not a number
+		CHECK(r.For() == 0.0f);
+		CHECK(!r.Turn(100.0f, kRollBackSlopeLeast, dt, false, 100));   // from 2 degrees
+		CHECK(!r.Turn(100.0f, kRollBackSlopeMost, dt, false, 100));    // to 22
+	}
+	{
+		g_case = "rolling back: he stands on the slope";
+		RollBack r;
+		bool turned = false;
+		for (int i = 0; i < 6000; i++) {
+			// what the hill gives him in a frame, which the game's brake takes away again
+			turned = turned || r.Turn(i % 2 ? 5.0f : 0.0f, slope, dt, false, 100);
+		}
+		CHECK(!turned);                                        // a hundred seconds, and he still faces up it
+		CHECK(!r.Turn(StandSpeed(slope, dt), slope, dt, false, 100));  // as fast as the brake still holds
+		// at 20 frames a second on 15 degrees the hill gives him 13 units/s a frame: still standing
+		for (int i = 0; i < 2000; i++) {
+			turned = turned || r.Turn(1000.0f * 0.26f * 0.05f, 0.26f, 0.05f, false, 100);
+		}
+		CHECK(!turned);
+		CHECK(r.For() == 0.0f);
+		// and on his way up it he rolls forward
+		for (int i = 0; i < 600; i++) {
+			turned = turned || r.Turn(-300.0f, slope, dt, false, 100);
+		}
+		CHECK(!turned);
+	}
+	{
+		g_case = "rolling back: he rolls back with no push";
+		RollBack r;
+		int frames = 0;
+		while (frames < 1000 && !r.Turn(100.0f, slope, dt, false, 100)) {
+			frames++;
+		}
+		CHECK(frames >= 71 && frames <= 72);                   // 1.2 s, and he is turned round
+		CHECK(r.For() == 0.0f);
+		// faster than the brake holds is rolling: 20 units/s for long enough turns him as well
+		frames = 0;
+		while (frames < 1000 && !r.Turn(20.0f, slope, dt, false, 100)) {
+			frames++;
+		}
+		CHECK(frames >= 71 && frames <= 72);
+		// a frame of standing in between starts the time anew
+		for (int i = 0; i < 60; i++) {
+			CHECK(!r.Turn(100.0f, slope, dt, false, 100));
+		}
+		CHECK(!r.Turn(3.0f, slope, dt, false, 100));
+		for (int i = 0; i < 60; i++) {
+			CHECK(!r.Turn(100.0f, slope, dt, false, 100));
+		}
+	}
+	{
+		g_case = "rolling back: he pushes";
+		RollBack r;
+		for (int i = 0; i < 60; i++) {
+			CHECK(!r.Turn(80.0f, slope, dt, false, 100));      // a second of rolling back
+		}
+		bool turned = false;
+		for (int i = 0; i < 300; i++) {
+			turned = turned || r.Turn(150.0f, slope, dt, true, 100);   // five seconds of pushing against the hill
+		}
+		CHECK(!turned);
+		CHECK(r.For() == 0.0f);
+		// the push is over and has not taken him up the hill: the time starts anew
+		int frames = 0;
+		while (frames < 1000 && !r.Turn(150.0f, slope, dt, false, 100)) {
+			frames++;
+		}
+		CHECK(frames >= 71 && frames <= 72);
+	}
+	{
+		g_case = "rolling back: fast";
+		RollBack r;
+		CHECK(!r.Turn(299.0f, slope, dt, true, 100));
+		CHECK(r.Turn(300.0f, slope, dt, true, 100));           // pushing or not
+		CHECK(r.Turn(450.0f, slope, dt, false, 100));
+		// twice as patient
+		CHECK(!r.Turn(599.0f, slope, dt, true, 200));
+		CHECK(r.Turn(600.0f, slope, dt, true, 200));
+		int frames = 0;
+		while (frames < 1000 && !r.Turn(100.0f, slope, dt, false, 200)) {
+			frames++;
+		}
+		CHECK(frames >= 143 && frames <= 144);                 // 2.4 s
+		// half as patient
+		frames = 0;
+		while (frames < 1000 && !r.Turn(100.0f, slope, dt, false, 50)) {
+			frames++;
+		}
+		CHECK(frames >= 35 && frames <= 36);
+		CHECK(r.Turn(150.0f, slope, dt, false, 50));
+	}
+	{
+		g_case = "rolling back: odd numbers";
+		RollBack r;
+		CHECK(!r.Turn((float)nan(""), slope, dt, false, 100)); // no speed to go by: nothing is turned
+		CHECK(!r.Turn(100.0f, slope, -1.0f, false, 100));      // time does not run backwards
+		CHECK(r.For() == 0.0f);
+		CHECK(!r.Turn(100.0f, slope, (float)nan(""), false, 100));
+		r.Reset();
+		CHECK(r.For() == 0.0f);
+	}
+	{
+		g_case = "rolling back: the settings";
+		Settings s;
+		SetDefaults(s);
+		CHECK(s.rollBack == 100);
+		s.rollBack = -5;
+		Sanitize(s);
+		CHECK(s.rollBack == 0);
+		s.rollBack = 5000;
+		Sanitize(s);
+		CHECK(s.rollBack == 1000);
+	}
+}
+
 static void testSpinning() {
 	g_case = "spinning: the setting";
 	{
@@ -4030,6 +4185,7 @@ int main(int argc, char** argv) {
 	testFeet();
 	testCoasting();
 	testSteering();
+	testRollingBack(scriptDir);
 	testSpinning();
 	printf("%d checks, %d failures\n", g_checks, g_failures);
 	return g_failures == 0 ? 0 : 1;

@@ -125,6 +125,7 @@ namespace Flickit {
 		s.pushFootUp = 32;
 		s.coast = 100;
 		s.steering = 100;
+		s.rollBack = 100;
 
 		s.spin = 100;
 	}
@@ -188,6 +189,7 @@ namespace Flickit {
 		s.pushFootDown = Clamp(s.pushFootDown, 0, 90);
 		s.pushFootUp = Clamp(s.pushFootUp, s.pushFootDown + 5, 100);
 		s.coast = Clamp(s.coast, 0, 1000);
+		s.rollBack = Clamp(s.rollBack, 0, 1000);
 		s.steering = s.steering <= 0 ? 0 : Clamp(s.steering, kRollLeastPercent, kRollMostPercent);
 
 		s.spin = s.spin <= 0 ? 0 : Clamp(s.spin, kSpinLeastPercent, kSpinMostPercent);
@@ -1494,6 +1496,15 @@ namespace Flickit {
 	const float kThugGroundTurn = 1.8f;
 	const float kTurnGrip = 0.8f;
 	const int kRollMostPercent = 400;
+	// Rolling back down a slope. THUG (physics.q): Physics_Ground_Gravity, against a brake of 900
+	// units/s2 (Physics_Brake_Acceleration). A road is no steeper than 22 degrees (sin 0.3746), and 2
+	// degrees (sin 0.0349) is where the game's own scripts start to call the ground a slope.
+	const float kThugGroundGravity = 1000.0f;
+	const float kStandSpeed = 10.0f;
+	const float kRollBackFast = 300.0f;
+	const float kRollBackLong = 1.2f;
+	const float kRollBackSlopeLeast = 0.0349f;
+	const float kRollBackSlopeMost = 0.3746f;
 	const int kSpinMostPercent = 400;
 
 	// Skate's numbers come as curves of eight points with straight lines between them. Before the
@@ -2220,6 +2231,49 @@ namespace Flickit {
 		m_angle = 0.0f;
 		m_ramp = 1.0f;
 		m_carry = 0.0f;
+	}
+
+	float StandSpeed(float up, float dt) {
+		const float steep = up < 0.0f ? -up : up;
+		const float frame = dt > 0.0f ? (dt < 0.1f ? dt : 0.1f) : 0.0f;
+		if (!(steep <= 1.0f)) {
+			return kStandSpeed;
+		}
+		return kStandSpeed + 1.5f * kThugGroundGravity * steep * frame;
+	}
+
+	RollBack::RollBack() {
+		Reset();
+	}
+
+	void RollBack::Reset() {
+		m_for = 0.0f;
+	}
+
+	bool RollBack::Turn(float backward, float up, float dt, bool pushing, int percent) {
+		if (percent <= 0 || !(up >= kRollBackSlopeLeast && up <= kRollBackSlopeMost)) {
+			m_for = 0.0f;
+			return true;        // the flat, a slope he faces down, a bank: the game's own
+		}
+		if (!(backward > StandSpeed(up, dt))) {
+			m_for = 0.0f;
+			return false;       // he rolls forward, or stands: nothing to turn
+		}
+		const float scale = (float)percent * 0.01f;
+		if (backward >= kRollBackFast * scale) {
+			m_for = 0.0f;
+			return true;
+		}
+		if (pushing) {
+			m_for = 0.0f;
+			return false;       // he is pushing up the slope
+		}
+		m_for += dt > 0.0f ? dt : 0.0f;
+		if (m_for >= kRollBackLong * scale) {
+			m_for = 0.0f;
+			return true;
+		}
+		return false;
 	}
 
 	float Steer::Step(float dt, float stick, float speed, bool pushing, int percent) {

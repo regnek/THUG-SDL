@@ -200,6 +200,8 @@ namespace FlickitGame {
 		float pushFootUp;       // from this share of it to this
 		int coast;              // rolling resistance in percent of Skate's, 0: the game's own friction
 		int steering;           // grip in a turn in percent of Skate's, 0: the game's own turning
+		int rollBack;           // how long he is left facing up a slope he rolls back down, in percent; 0: the
+		                        // game turns him round at once
 		float steer;            // the movement stick, -1 (left) to 1 (right)
 		int spin;               // turning in the air in percent of Skate's, 0: the game's own
 		float seconds;          // since the look at the controller before this one

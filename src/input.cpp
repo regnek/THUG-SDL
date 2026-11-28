@@ -478,6 +478,7 @@ void loadFlickitSettings() {
 	s.pushFootDown = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushFootDown", s.pushFootDown, configFile);
 	s.pushFootUp = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushFootUp", s.pushFootUp, configFile);
 	s.coast = (int)GetPrivateProfileInt(FLICKIT_SECTION, "Coast", s.coast, configFile);
+	s.rollBack = (int)GetPrivateProfileInt(FLICKIT_SECTION, "RollBack", s.rollBack, configFile);
 	s.steering = (int)GetPrivateProfileInt(FLICKIT_SECTION, "Steering", s.steering, configFile);
 	s.spin = (int)GetPrivateProfileInt(FLICKIT_SECTION, "Spin", s.spin, configFile);
 
@@ -1027,6 +1028,7 @@ void flickitGameFrame(device* dev, const Flickit::Output& out) {
 	frame.pushFootDown = (float)flickitSettings.pushFootDown * 0.01f;
 	frame.pushFootUp = (float)flickitSettings.pushFootUp * 0.01f;
 	frame.coast = flickitSettings.coast;
+	frame.rollBack = flickitSettings.rollBack;
 	frame.steering = flickitSettings.steering;
 	frame.spin = flickitSettings.spin;
 	{

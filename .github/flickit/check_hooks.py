@@ -36,6 +36,8 @@ they have to keep to what the game's code expects there, whatever the compiler m
                 every return is a plain ret
   turning       takes the place of the call to the game's turning on the ground: no arguments, every
                 return is a plain ret. It turns the skater with the game's own two functions for that
+  turned round  takes the place of the call that turns a skater round who rolls backwards: no
+                arguments, every return is a plain ret (or a jump into the game's function)
   held          takes the place of a call to the game's "is this button down", which pops one
                 argument: every return is ret 4 (or a jump into the game's function)
   pad update    takes the place of a call to the game's update of its picture of a pad, which pops
@@ -103,6 +105,7 @@ SHOULD_BRAKE = 0x0055D250
 SHOULD_KICK = 0x0055D410
 GROUND_FRICTION = 0x00563B80
 GROUND_TURN = 0x0055E790
+TURN_IF_BACKWARDS = 0x0055EE80
 VECTOR_TURN = 0x0042F6D0
 MATRIX_TURN = 0x00405230
 BUTTON_HELD = 0x00451A70
@@ -146,6 +149,7 @@ NAMES = {
     SHOULD_KICK: "should_kick",
     GROUND_FRICTION: "the friction on the ground",
     GROUND_TURN: "the turning on the ground",
+    TURN_IF_BACKWARDS: "turn him round if he rolls backwards",
     VECTOR_TURN: "turn a vector",
     MATRIX_TURN: "turn a matrix",
     BUTTON_HELD: "is this button down",
@@ -411,6 +415,7 @@ def check(path):
     catch, pick, balance, meter, boost, search, valid = [], [], [], [], [], [], []
     gravity, jump, jump_speed = [], [], []
     brake, kick, friction, turning, held, pad = [], [], [], [], [], []
+    turn_round = []
     air_turn, spin_rate, anim_finished, anim_wait = [], [], [], []
     blend_start, pose = [], []
     trigger = []
@@ -458,6 +463,8 @@ def check(path):
             friction.append((p, insns))
         elif GROUND_TURN in refs:
             turning.append((p, insns))
+        elif TURN_IF_BACKWARDS in refs:
+            turn_round.append((p, insns))
         elif BUTTON_HELD in refs:
             held.append((p, insns))
         elif PAD_UPDATE in refs:
@@ -544,7 +551,8 @@ def check(path):
 
     # --- rolling: each stands in for a call, and has to leave the stack as the function it stands in for does
     for found, what, count, pops in ((brake, "brake test hook", 1, 0), (kick, "kick test hook", 2, 0), (friction, "friction hook", 1, 0),
-                                     (turning, "turning hook", 1, 0), (held, "held hook", 1, 4), (pad, "pad update hook", 1, 4),
+                                     (turning, "turning hook", 1, 0), (turn_round, "turned round hook", 1, 0),
+                                     (held, "held hook", 1, 4), (pad, "pad update hook", 1, 4),
                                      (air_turn, "air turning hook", 1, 0), (spin_rate, "spin rate hook", 1, 4),
                                      (anim_finished, "anim finished hook", 1, 0), (anim_wait, "anim wait hook", 1, 0),
                                      (blend_start, "blend start hook", 1, 4), (pose, "pose hook", 1, 0),
