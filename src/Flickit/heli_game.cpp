@@ -144,6 +144,7 @@ namespace HeliGame {
 
 	// [Flickit] settings
 	static bool s_on = true;
+	static bool s_offWhenOut = false;        // Heli=0 read again while he flies: it goes off once he is out
 	static Heli::Tuning s_tuning;
 	static float s_pad[3] = { 1650.0f, -75.0f, 4050.0f };          // the ground it stands on at the level's start
 	static float s_padHeading = -135.0f * Heli::kPi / 180.0f;      // its nose toward the Jersey start
@@ -706,6 +707,13 @@ namespace HeliGame {
 			s_ended = 0;
 			FarDetailGame::SetScale(1.0f);
 		}
+		if (s_offWhenOut && !s_flying) {
+			s_offWhenOut = false;
+			s_on = false;
+			PromptOff();
+			Log::TypedLog(CHN_SDL, "Heli: off, now that he is out of it\n");
+			return;
+		}
 		if (s_boarding && (s_flying || GetTickCount() - s_boardedAt > 2000)) {
 			if (!s_flying) {
 				Note("Heli: Circle did not get him in\n");
@@ -911,7 +919,10 @@ namespace HeliGame {
 	}
 
 	void Configure(const char* configFile) {
-		s_on = GetPrivateProfileIntA(FLICKIT_SECTION, "Heli", 1, configFile) != 0;
+		const bool on = GetPrivateProfileIntA(FLICKIT_SECTION, "Heli", 1, configFile) != 0;
+		// switched off while he flies: it stays his to fly and get out of, and goes off then
+		s_offWhenOut = !on && s_on && s_flying;
+		s_on = on || s_offWhenOut;
 		s_tuning = Heli::DefaultTuning();
 		const int speed = (int)GetPrivateProfileIntA(FLICKIT_SECTION, "HeliSpeed", 2600, configFile);
 		Heli::SetTopSpeed(s_tuning, (float)speed);
@@ -934,11 +945,11 @@ namespace HeliGame {
 		int farDetail = (int)GetPrivateProfileIntA(FLICKIT_SECTION, "HeliFarDetail", 200, configFile);
 		farDetail = farDetail < 100 ? 100 : (farDetail > 800 ? 800 : farDetail);
 		s_farDetailMost = (float)farDetail / 100.0f;
-		if (!s_on) {
+		if (s_offWhenOut) {
+			Log::TypedLog(CHN_SDL, "Heli: off once he is out of it\n");
+		}
+		else if (!s_on) {
 			Log::TypedLog(CHN_SDL, "Heli: off\n");
-			if (s_flying) {
-				FarDetailGame::SetScale(1.0f);
-			}
 		}
 		else if (!FlickitGame::Installed()) {
 			Log::TypedLog(CHN_SDL, "Heli: off (it needs Flickit's hooks in the game: GameHooks=1)\n");
