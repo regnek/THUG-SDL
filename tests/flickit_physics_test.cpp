@@ -366,8 +366,13 @@ struct Game {
 	double crouchTo;
 	double downFrom;    // Down is held from this time on (s) until downTo; less than 0: never
 	double downTo;
+	double hill;        // what the slope adds to the speed, units/s2 (THUG's gravity along it): more than 0 downhill
+	bool atTop;         // PushRun::Rules: a push button pushes at any speed
+	int stickPercent;   // PushRun::Rules: how fast the stick's pushes go, percent of the top speed (0: the stick does not push)
+	const Press* stick; // when the stick is held forward (past the wait), as presses
+	int sticks;
 };
-static const Game kGame = { 0.8, 0.0, SCRIPT_FLAT, false, -1.0, 1.0, -1.0, -1.0, -1.0, -1.0 };
+static const Game kGame = { 0.8, 0.0, SCRIPT_FLAT, false, -1.0, 1.0, -1.0, -1.0, -1.0, -1.0, 0.0, false, 0, nullptr, 0 };
 
 struct PushLog {
 	double speed;               // at the end
@@ -387,6 +392,8 @@ struct PushLog {
 	double biggest[16];         // the most one frame added in each play
 	double firstAdd[16];        // what the first frame added, and the last
 	double lastAdd[16];
+	bool byStick[16];           // the push that went with it was the stick's
+	bool atTop[16];             // and its foot came down at or past what it could take the board to
 	double worst;               // the furthest the speed ever was from where the foot said, in units/s
 	double asking;              // for how long the game was asked to play a push
 	double hiding;              // for how long the scripts were kept from seeing Left and Right
@@ -396,8 +403,16 @@ struct PushLog {
 	int phase;                  // at the end
 };
 
+// The game's units for one of Skate's m/s at a push setting
+static double unitsOf(int percent) {
+	return kUnitsPerMetre * percent * 0.01;
+}
+
 static PushLog runPush(double rate, double seconds, double speed, const Press* presses, int count, int percent, const PushProfile& profile, int coast, const Game& game) {
 	PushRun run;
+	if (game.atTop || game.stickPercent != 0) {
+		run.Rules(game.atTop, game.stickPercent);
+	}
 	PushLog log;
 	memset(&log, 0, sizeof(log));
 	for (int i = 0; i < 16; i++) {
@@ -496,10 +511,22 @@ static PushLog runPush(double rate, double seconds, double speed, const Press* p
 		for (int i = 0; i < count; i++) {
 			if (t >= presses[i].down - 1e-9 && t < presses[i].up - 1e-9) held = true;
 		}
+		bool stick = false;
+		for (int i = 0; i < game.sticks; i++) {
+			if (t >= game.stick[i].down - 1e-9 && t < game.stick[i].up - 1e-9) stick = true;
+		}
 		if (down) run.Reset();
-		const float add = run.Step((float)dt, (float)speed, held, percent, anim, profile);
+		const float add = run.Step((float)dt, (float)speed, held, percent, anim, profile, stick);
 		CHECK(add >= 0.0f);
 		CHECK(add == add);
+		// a push never takes the board past the most it may go to: the button's top, or the stick's
+		{
+			const double button = kPushTopSpeed * unitsOf(percent);
+			const double most = (held || !run.ByStick()) ? button : button * game.stickPercent * 0.01;
+			if (add > 0.0f) {
+				CHECK(speed + add <= most + 0.01);
+			}
+		}
 		speed += add;
 		if (add > 0.0f) {
 			CHECK(play >= 0);   // no speed before the game has played a push
@@ -521,6 +548,8 @@ static PushLog runPush(double rate, double seconds, double speed, const Press* p
 			if (off > log.worst) log.worst = off;
 		}
 		if (coast > 0) speed = Coast((float)speed, (float)dt, coast);
+		speed += game.hill * dt;
+		if (speed < 0.0) speed = 0.0;
 		if (speed > log.most) log.most = speed;
 		if (run.Serial() != serial) {
 			CHECK_EQ((int)(run.Serial() - serial), 1);
@@ -530,6 +559,8 @@ static PushLog runPush(double rate, double seconds, double speed, const Press* p
 				log.from[play] = run.From();
 				log.held[play] = run.HeldFor();
 				log.said[play] = run.Added();
+				log.byStick[play] = run.ByStick();
+				log.atTop[play] = run.AtTop();
 			}
 			log.pushes++;
 		}
@@ -701,12 +732,18 @@ static void testPushing() {
 		CHECK_EQ(s.push, 100);
 		CHECK_EQ(s.pushOnOllie, 1);
 		CHECK_EQ(s.pushOverTurn, 1);
+		CHECK_EQ(s.pushAtTop, 1);
+		CHECK_EQ(s.stickPush, 60);
+		CHECK_EQ(s.stickPushWait, 250);
 		CHECK_EQ(s.pushMeasure, 1);
 		CHECK_EQ(s.pushFootDown, 8);
 		CHECK_EQ(s.pushFootUp, 32);
 		CHECK_EQ(s.coast, 100);
 		CHECK_EQ(s.steering, 100);
 		Sanitize(s);
+		CHECK_EQ(s.pushAtTop, 1);
+		CHECK_EQ(s.stickPush, 60);
+		CHECK_EQ(s.stickPushWait, 250);
 		CHECK_EQ(s.push, 100);
 		CHECK_EQ(s.pushMeasure, 1);
 		CHECK_EQ(s.pushFootDown, 8);
@@ -739,7 +776,31 @@ static void testPushing() {
 		s.pushOverTurn = -2;
 		s.pushMeasure = 5;
 		s.pushFootDown = -5; s.pushFootUp = 1;
+		s.pushAtTop = 9;
+		s.stickPush = 3;
+		s.stickPushWait = -40;
 		Sanitize(s);
+		CHECK_EQ(s.pushAtTop, 1);
+		CHECK_EQ(s.stickPush, 10);      // something, but not next to nothing
+		CHECK_EQ(s.stickPushWait, 0);
+		s.pushAtTop = 0;
+		s.stickPush = -1;
+		s.stickPushWait = 99999;
+		Sanitize(s);
+		CHECK_EQ(s.pushAtTop, 0);
+		CHECK_EQ(s.stickPush, 0);       // the stick does not push
+		CHECK_EQ(s.stickPushWait, 2000);
+		s.stickPush = 250;
+		Sanitize(s);
+		CHECK_EQ(s.stickPush, 100);     // no further than the top speed
+		s.stickPush = 0;
+		Sanitize(s);
+		CHECK_EQ(s.stickPush, 0);
+		s.stickPush = 75;
+		s.stickPushWait = 120;
+		Sanitize(s);
+		CHECK_EQ(s.stickPush, 75);
+		CHECK_EQ(s.stickPushWait, 120);
 		CHECK_EQ(s.pushOnOllie, 1);
 		CHECK_EQ(s.pushOverTurn, 1);
 		CHECK_EQ(s.pushMeasure, 1);
@@ -1512,6 +1573,240 @@ static void testPushing() {
 			CHECK_EQ(cut.Phase(), PUSH_NONE);
 			CHECK(cut.HeldFor() == was);
 		}
+	}
+
+	g_case = "rolling: the push at the top speed (PushAtTop)";
+	{
+		const Press hold[] = { { 0.0, 30.0 } };
+		Game top = kGame;
+		top.atTop = true;
+		// from 8.3 m/s on the button still pushes: the game is asked, it plays the pushes, and they
+		// take the board to 8.5 m/s and no further
+		PushLog log = runPush(60.0, 3.0, 8.3 * unit, hold, 1, 100, foot, 0, top);
+		CHECK(log.plays >= 3);
+		CHECK(log.pushes >= 3);
+		CHECK(near(log.speed, 680.0, 0.01));
+		CHECK(log.most <= 680.01);
+		CHECK(!log.atTop[0]);       // the first from 664, under the top
+		CHECK(near(log.said[0], 16.0, 0.01));
+		CHECK(log.atTop[1]);        // the next at it: nothing
+		CHECK(log.said[1] == 0.0);
+		// past the top speed the pushes play, add nothing, and take nothing away either
+		log = runPush(60.0, 3.0, 9.0 * unit, hold, 1, 100, foot, 0, top);
+		CHECK(log.plays >= 3);
+		CHECK(log.pushes >= 3);
+		CHECK(near(log.speed, 720.0, 1e-3));
+		for (int i = 0; i < log.pushes && i < 16; i++) {
+			CHECK(log.atTop[i]);
+			CHECK(log.said[i] == 0.0);
+			CHECK(!log.byStick[i]);
+			CHECK(near(log.from[i], 720.0, 1e-3));
+		}
+		// one after the other, at the pace of the animation, as below the top speed
+		for (int i = 1; i < log.plays && i < 16; i++) {
+			CHECK(log.took[i] - log.took[i - 1] < 0.8 + 3.0 / 60.0);
+		}
+		// slowing down from there, the board is not held up: no push adds speed until it is under the top again
+		log = runPush(60.0, 3.0, 9.0 * unit, hold, 1, 100, foot, 100, top);
+		CHECK(log.plays >= 3);
+		CHECK(log.most <= 720.0 + 1e-3);
+		CHECK(log.speed < 715.0);
+		// nor when the foot comes down just past the top speed (the run checks every frame that no
+		// push takes the board past its most)
+		log = runPush(60.0, 3.0, 695.0, hold, 1, 100, foot, 100, top);
+		CHECK(log.plays >= 3);
+		CHECK(log.from[0] > 680.0);
+		CHECK(log.said[0] < 10.0);      // only what the wheels took under the top speed meanwhile
+		CHECK(log.most <= 695.0 + 1e-3);
+		// a tap at that speed: one push, nothing added
+		const Press tap[] = { { 0.0, 1.0 / 60.0 } };
+		log = runPush(60.0, 3.0, 9.0 * unit, tap, 1, 100, foot, 0, top);
+		CHECK_EQ(log.plays, 1);
+		CHECK_EQ(log.pushes, 1);
+		CHECK(near(log.speed, 720.0, 1e-3));
+		// under the top speed nothing changes: the same pushes as by Skate 3's rule
+		const PushLog with = runPush(60.0, 12.0, 0.0, hold, 1, 100, foot, 100, top);
+		const PushLog without = runPush(60.0, 12.0, 0.0, hold, 1, 100, foot, 100, kGame);
+		CHECK(with.pushes >= without.pushes);
+		for (int i = 0; i < 3; i++) {
+			CHECK(near(with.added[i], without.added[i], 1e-3));
+			CHECK(near(with.took[i], without.took[i], 1e-9));
+		}
+		// without it, Skate 3's own rule: from 8.3 m/s on no push starts (above)
+		log = runPush(60.0, 3.0, 9.0 * unit, hold, 1, 100, foot, 0, kGame);
+		CHECK_EQ(log.plays, 0);
+		// A hill that keeps the board at its top speed, as the road from New Jersey's bridge down to
+		// Manhattan does (2 to 3 degrees: THUG's gravity along it is about what the wheels take at
+		// 8.5 m/s). With the button held all the way, Skate 3's rule shows no push at all; with
+		// PushAtTop one push follows the other, and the speed is the hill's.
+		Game hill = kGame;
+		hill.hill = 1000.0 * std::sin(2.5 * 3.14159265358979 / 180.0);    // 43.6 units/s2
+		log = runPush(60.0, 8.0, 680.0, hold, 1, 100, foot, 100, hill);
+		CHECK_EQ(log.plays, 0);
+		CHECK(log.speed > 680.0);
+		hill.atTop = true;
+		const PushLog shown = runPush(60.0, 8.0, 680.0, hold, 1, 100, foot, 100, hill);
+		CHECK(shown.plays >= 9);
+		CHECK(shown.pushes >= 9);
+		CHECK(near(shown.speed, log.speed, 1e-3));
+		CHECK(near(shown.most, log.most, 1e-3));
+		// a gentler one: the board slows under the top speed now and then, and a push takes it back up
+		hill.hill = 1000.0 * std::sin(1.0 * 3.14159265358979 / 180.0);
+		const PushLog gentle = runPush(60.0, 8.0, 680.0, hold, 1, 100, foot, 100, hill);
+		CHECK(gentle.plays >= 9);
+		CHECK(gentle.most <= 680.01);
+		CHECK(gentle.speed > 660.0);
+	}
+
+	g_case = "rolling: the stick held forward (StickPush)";
+	{
+		const Press forward[] = { { 0.0, 30.0 } };
+		const double medium = 0.6 * 680.0;     // skate.'s medium push: 408 units/s
+		Game stick = kGame;
+		stick.atTop = true;
+		stick.stickPercent = 60;
+		stick.stick = forward;
+		stick.sticks = 1;
+		// from a standstill it pushes, and again, up to its speed and no further
+		PushLog log = runPush(60.0, 6.0, 0.0, forward, 0, 100, foot, 0, stick);
+		CHECK_EQ(log.pushes, 2);    // 0 -> 320 -> 408
+		CHECK(near(log.from[0], 0.0, 1e-3));
+		CHECK(near(log.speed, medium, 0.01));
+		CHECK(log.most <= medium + 0.01);
+		CHECK(log.byStick[0]);
+		CHECK(log.byStick[1]);
+		CHECK(!log.atTop[1]);
+		CHECK_EQ(log.phase, PUSH_NONE);
+		// rolling on, the wheels take some: from a fifth of a metre a second under its speed it
+		// pushes again, and keeps the board there
+		log = runPush(60.0, 12.0, 0.0, forward, 0, 100, foot, 100, stick);
+		CHECK(log.plays <= 16);     // what the log keeps
+		CHECK(log.pushes >= 8);
+		CHECK(log.most <= medium + 0.01);
+		CHECK(log.speed > medium - 16.0 - 40.0);
+		for (int i = 2; i < log.pushes && i < 16; i++) {
+			CHECK(log.from[i] < medium - 16.0 + 0.01);
+			CHECK(log.byStick[i]);
+		}
+		// at its own speed it does not push, PushAtTop or not: it is not the button's
+		log = runPush(60.0, 3.0, medium, forward, 0, 100, foot, 0, stick);
+		CHECK_EQ(log.plays, 0);
+		CHECK(log.asking == 0.0);
+		log = runPush(60.0, 3.0, 9.0 * unit, forward, 0, 100, foot, 0, stick);
+		CHECK_EQ(log.plays, 0);
+		// all the way (100): up to the top speed, as the button by Skate 3's rule, and not past it
+		stick.stickPercent = 100;
+		log = runPush(60.0, 6.0, 0.0, forward, 0, 100, foot, 0, stick);
+		CHECK(near(log.speed, 680.0, 0.01));
+		CHECK(log.most <= 680.01);
+		log = runPush(60.0, 3.0, 8.3 * unit, forward, 0, 100, foot, 0, stick);
+		CHECK_EQ(log.plays, 0);
+		// with the push at half of Skate's, half of it
+		stick.stickPercent = 60;
+		log = runPush(60.0, 12.0, 0.0, forward, 0, 50, foot, 0, stick);
+		CHECK(near(log.speed, medium * 0.5, 0.01));
+		// without StickPush the stick does nothing, and a tap of the button is a tap
+		stick.stickPercent = 0;
+		log = runPush(60.0, 3.0, 0.0, forward, 0, 100, foot, 0, stick);
+		CHECK_EQ(log.plays, 0);
+		CHECK(log.asking == 0.0);
+		CHECK(log.speed == 0.0);
+		{
+			const Press tapAt[] = { { 2.0, 2.0 + 1.0 / 60.0 } };
+			log = runPush(60.0, 4.0, 0.0, tapAt, 1, 100, foot, 0, stick);
+			Game alone = stick;
+			alone.sticks = 0;
+			const PushLog tapped = runPush(60.0, 4.0, 0.0, tapAt, 1, 100, foot, 0, alone);
+			CHECK_EQ(log.pushes, 1);
+			CHECK_EQ(tapped.pushes, 1);
+			CHECK(log.speed < 100.0);
+			CHECK(near(log.speed, tapped.speed, 1e-4));
+		}
+		stick.stickPercent = 60;
+		// A tap of the button while the stick's push is under way makes that push the button's: it
+		// goes on past the stick's speed. And it asks for one more after it, as a tap during a push does.
+		{
+			const Press tapMid[] = { { 0.3, 0.3 + 1.0 / 60.0 } };
+			log = runPush(60.0, 3.0, 300.0, tapMid, 1, 100, foot, 0, stick);
+			CHECK(!log.byStick[0]);
+			CHECK(near(log.added[0], 320.0, 0.01));
+			CHECK(near(log.speed, 680.0, 0.01));
+			CHECK_EQ(log.pushes, 2);
+		}
+		// a tap early on, before the stick has been held long enough for a full push: the push goes
+		// on as strong as the stick's hold makes it, since the stick stays down
+		{
+			const Press tapEarly[] = { { 0.05, 0.05 + 1.0 / 60.0 } };
+			log = runPush(60.0, 3.0, 0.0, tapEarly, 1, 100, foot, 0, stick);
+			CHECK(!log.byStick[0]);
+			CHECK(near(log.added[0], 320.0, 0.01));
+		}
+		// The button held as well takes the board on, to the top speed
+		const Press later[] = { { 3.0, 30.0 } };
+		log = runPush(60.0, 8.0, 0.0, later, 1, 100, foot, 0, stick);
+		CHECK(near(log.speed, 680.0, 0.01));
+		CHECK(log.most <= 680.01);
+		CHECK(log.byStick[0]);
+		CHECK(log.pushes >= 3 && log.pushes <= 16);
+		if (log.pushes >= 3 && log.pushes <= 16) {
+			CHECK(!log.byStick[log.pushes - 1]);
+		}
+		// and a tap of it at the stick's speed is one full push of the button's: the stick counts
+		// as a push button held down all along
+		const Press tapLater[] = { { 3.0, 3.0 + 1.0 / 60.0 } };
+		log = runPush(60.0, 6.0, 0.0, tapLater, 1, 100, foot, 0, stick);
+		CHECK_EQ(log.pushes, 3);
+		CHECK(!log.byStick[2]);
+		CHECK(near(log.from[2], medium, 0.01));
+		CHECK(near(log.speed, 680.0, 0.01));
+		// let go, it gives up its push like a tap does when the game shows none
+		PushRun run;
+		run.Rules(true, 60);
+		PushAnim idle = { false, false, 1, 0.0f, 0.0f };
+		run.Step(f60, 0.0f, false, 100, idle, foot, true);
+		CHECK_EQ(run.Phase(), PUSH_ASKED);
+		CHECK(run.Animating());
+		CHECK(run.ByStick());
+		for (int k = 0; k < 90; k++) {
+			run.Step(f60, 0.0f, false, 100, idle, foot, true);
+			CHECK_EQ(run.Phase(), PUSH_ASKED);  // held: it keeps asking, and does not give up for a moment
+		}
+		for (int k = 0; k < 60; k++) {
+			run.Step(f60, 0.0f, false, 100, idle, foot, false);
+		}
+		CHECK_EQ(run.Phase(), PUSH_NONE);
+		CHECK(!run.Animating());
+	}
+
+	g_case = "rolling: the rules of a push run";
+	{
+		// until Rules is called: Skate 3's rule, and the stick does nothing
+		PushRun run;
+		CHECK(!run.ByStick());
+		CHECK(!run.AtTop());
+		PushAnim idle = { false, false, 1, 0.0f, 0.0f };
+		run.Step(f60, 0.0f, false, 100, idle, foot, true);
+		CHECK_EQ(run.Phase(), PUSH_NONE);
+		run.Step(f60, 700.0f, true, 100, idle, foot);
+		CHECK_EQ(run.Phase(), PUSH_NONE);
+		// and a share past 100 is the top speed
+		run.Rules(false, 1000);
+		run.Step(f60, 600.0f, false, 100, idle, foot, false);
+		run.Step(f60, 600.0f, false, 100, idle, foot, true);
+		CHECK_EQ(run.Phase(), PUSH_ASKED);
+		CHECK(run.ByStick());
+		run.Reset();
+		run.Step(f60, 0.0f, false, 100, idle, foot, false);
+		run.Step(f60, 665.0f, false, 100, idle, foot, true);
+		CHECK_EQ(run.Phase(), PUSH_NONE);
+		// a share under 0 is no stick at all
+		run.Rules(true, -20);
+		run.Step(f60, 0.0f, false, 100, idle, foot, false);
+		run.Step(f60, 0.0f, false, 100, idle, foot, true);
+		CHECK_EQ(run.Phase(), PUSH_NONE);
+		run.Step(f60, 700.0f, true, 100, idle, foot, false);
+		CHECK_EQ(run.Phase(), PUSH_ASKED);      // the button, at any speed
+		CHECK(!run.ByStick());
 	}
 
 	g_case = "rolling: asking the game for the animation";

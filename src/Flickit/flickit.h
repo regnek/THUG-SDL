@@ -128,6 +128,11 @@ namespace Flickit {
 		int push;             // percent of Skate's push: what one push adds and how fast pushing gets. 0: THUG's own kick
 		int pushOnOllie;      // 1: the Ollie button pushes as well while the board rolls on the ground
 		int pushOverTurn;     // 1: the game shows a push in a turn too; 0: its turn animation comes first, as in THUG
+		int pushAtTop;        // 1: a push button pushes at any speed, and from the top push speed on the push adds
+		                      // nothing; 0: Skate 3's own rule, no push starts from kPushLastSpeed on
+		int stickPush;        // percent of the top push speed up to which the movement stick held forward pushes,
+		                      // again and again (60: skate.'s medium push); 0: the stick does not push
+		int stickPushWait;    // ms the stick is held forward with the board on the ground before it pushes
 		int pushMeasure;      // 1: the feet are watched in the game's push animations, and a push goes by what its foot does
 		int pushFootDown;     // where in a push animation the foot starts to push, in percent of its length, ...
 		int pushFootUp;       // ... and where it has pushed: for an animation the feet have not been watched in
@@ -640,6 +645,12 @@ namespace Flickit {
 	//
 	// All of it is put into THUG's units at kUnitsPerMetre, as the rails and the jumps are: Skate's
 	// 8.5 m/s is 680 units/s, about the best THUG's own kick does.
+	//
+	// Two of the push rules come from the newer skate. (2025), whose options say what its pushing does by
+	// default: a push button held at the top speed goes on pushing (its "Stop Pushing at Max Speed" is off),
+	// and holding the left stick forward pushes too, but only up to a medium speed ("Left Stick Forward to
+	// Medium Push"). Skate 3 starts no push from 8.3 m/s on, so on a long hill that keeps the board at its
+	// top speed the button does nothing there, and the skater shows no push.
 	// ------------------------------------------------------------------------------------------
 
 	extern const float kPushTopSpeed;     // m/s: pushing never takes the board past this
@@ -717,16 +728,27 @@ namespace Flickit {
 	// down: until it was let go, or until the foot has pushed. A push the game shows no animation
 	// for does not happen: a button that stays down keeps asking, a tap gives up after three
 	// quarters of a second.
+	//
+	// The stick held forward (Rules: stickPercent) asks the way a button that stays down does, but
+	// its pushes take the board no faster than its share of the top speed, and none starts from a
+	// fifth of a metre a second below that. A button pressed while the stick is held makes the push
+	// under way a push of the button's, and asks for one more after it.
 	class PushRun {
 	public:
 		PushRun();
 		// Nothing is under way, and no press is remembered
 		void Reset();
+		// The rules on top of Skate 3's (PushAtTop, StickPush). atTop: a push button pushes at any
+		// speed, and past the top speed the push adds nothing; else no push starts from
+		// kPushLastSpeed on. stickPercent: how fast the stick's pushes take the board, in percent of
+		// kPushTopSpeed; 0: the stick does not push. Until this is called: Skate 3's rule, no stick.
+		void Rules(bool atTop, int stickPercent);
 		// dt: seconds. speed: the board's, in the game's units per second. held: a push button
 		// is down. percent: Settings::push, more than 0. anim: the skater's animation on this
 		// frame. profile: where the foot pushes in that animation, if it is a push animation.
+		// stick: the stick is held forward, and has been for long enough (the caller's wait).
 		// Returns the speed to add on this frame.
-		float Step(float dt, float speed, bool held, int percent, const PushAnim& anim, const PushProfile& profile);
+		float Step(float dt, float speed, bool held, int percent, const PushAnim& anim, const PushProfile& profile, bool stick = false);
 		int Phase() const { return m_phase; }
 		// From the moment a push is wanted until its foot has pushed: the board is being pushed
 		bool Active() const;
@@ -752,9 +774,13 @@ namespace Flickit {
 		float To() const { return m_to; }              // and the speed when its foot had pushed
 		float Down() const { return m_profile.down; }  // the shares of the animation between which its foot pushed
 		float Up() const { return m_profile.up; }
+		bool ByStick() const { return !m_byButton; }   // it was the stick's: no button was down for it
+		bool AtTop() const { return m_atTopPush; }     // its foot came down at or past the speed it could take the board to
 
 	private:
 		float Pull(float speed, float dt, float units, float done);
+		// What a push may take the board to (units/s): never past top, and none starts from last on
+		void Limits(bool byButton, float units, float& top, float& last) const;
 
 		int m_phase;
 		bool m_animCurrent; // the skater's animation on the last frame was a push animation, ...
@@ -768,8 +794,14 @@ namespace Flickit {
 		float m_askTime;    // how long the push has been asking with no push animation running
 		float m_hideTime;   // and how much of that the game's scripts were free to play it
 		bool m_held;        // the button on the frame before
+		bool m_any;         // the button or the stick on the frame before
 		float m_hold;       // how long the press that is down, or the last one, has lasted
-		bool m_asking;      // a press that no push has taken up yet
+		bool m_asking;      // a press that no push has taken up yet, ...
+		bool m_askButton;   // ... and it was a button's
+		bool m_byButton;    // the push under way, or the last one, goes by the button's rules
+		bool m_atTop;       // Rules: a push button pushes at any speed
+		int m_stickPercent; // Rules: how fast the stick's pushes take the board (0: the stick does not push)
+		bool m_atTopPush;   // for the log: the foot came down at or past what the push could take the board to
 		bool m_tracking;    // the press this push came from is still down
 		float m_pushHold;   // how long that press has lasted, as far as it counts for this push
 		float m_target;     // the speed the board is taken up to while the foot pushes

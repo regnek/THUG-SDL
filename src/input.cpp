@@ -338,6 +338,9 @@ bool flickitRolling = false;                             // the board rolls on t
 bool flickitOllieWas = false;                            // the Ollie button on the frame before
 bool flickitOlliePush = false;                           // the press of the Ollie button that is down is a push: it began while the board rolled
 bool flickitFlipPush = false;                            // the Flip button is down and has been a push since the board last rolled under it
+bool flickitStickForward = false;                        // the movement stick is held forward with the board on the ground, ...
+uint32_t flickitStickSince = 0;                          // ... since this tick
+bool flickitStickPush = false;                           // and has been for StickPushWait: it pushes (StickPush)
 bool flickitPushHeld = false;                            // a push button is down
 bool flickitGrabMade = false;                            // Flickit put Circle down for a grab, his own buttons did not (first player)
 uint32_t flickitPushSerial = 0;                          // for the log: the last push
@@ -475,6 +478,9 @@ void loadFlickitSettings() {
 	s.push = (int)GetPrivateProfileInt(FLICKIT_SECTION, "Push", s.push, configFile);
 	s.pushOnOllie = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushOnOllie", s.pushOnOllie, configFile);
 	s.pushOverTurn = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushOverTurn", s.pushOverTurn, configFile);
+	s.pushAtTop = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushAtTop", s.pushAtTop, configFile);
+	s.stickPush = (int)GetPrivateProfileInt(FLICKIT_SECTION, "StickPush", s.stickPush, configFile);
+	s.stickPushWait = (int)GetPrivateProfileInt(FLICKIT_SECTION, "StickPushWait", s.stickPushWait, configFile);
 	s.pushMeasure = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushMeasure", s.pushMeasure, configFile);
 	s.pushFootDown = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushFootDown", s.pushFootDown, configFile);
 	s.pushFootUp = (int)GetPrivateProfileInt(FLICKIT_SECTION, "PushFootUp", s.pushFootUp, configFile);
@@ -552,6 +558,18 @@ void loadFlickitSettings() {
 					s.pushMeasure ? "where the feet are is watched in every push animation, and until one has been watched its foot counts as pushing" : "its foot counts as pushing",
 					s.pushFootDown, s.pushFootUp,
 					s.pushOverTurn ? "the game shows a push in a turn too" : "in a turn the game shows the turn, and there is no push");
+				char stick[160];
+				if (s.stickPush > 0) {
+					Str::Format(stick, sizeof(stick), "the movement stick held forward pushes too, after %d ms, up to %.0f units/s", s.stickPushWait,
+						Flickit::kPushTopSpeed * units * (float)s.stickPush * 0.01f);
+				}
+				else {
+					Str::Format(stick, sizeof(stick), "the movement stick does not push");
+				}
+				Log::TypedLog(CHN_SDL, "Flickit rolling: %s; %s\n",
+					s.pushAtTop ? "at the top speed and past it the push buttons still push, and the push adds nothing"
+						: "from Skate 3's last speed for a push on, no push starts",
+					stick);
 			}
 			else {
 				Log::TypedLog(CHN_SDL, "Flickit rolling: the push is the game's own\n");
@@ -699,10 +717,12 @@ static void flickitLogGame(const FlickitGame::Skater& sk, uint32_t now) {
 
 	if (sk.pushSerial != flickitPushSerial) {
 		flickitPushSerial = sk.pushSerial;
-		Log::TypedLog(CHN_SDL, "Flickit: push with %s (%.2f s), the foot pushed from %.0f%% to %.0f%% of it (%s); the button was down %.0f ms: %.0f units/s asked for, speed %.0f -> %.0f (the push added %.0f)\n",
+		Log::TypedLog(CHN_SDL, "Flickit: push with %s (%.2f s), the foot pushed from %.0f%% to %.0f%% of it (%s); %s %.0f ms: %.0f units/s asked for, speed %.0f -> %.0f (the push added %.0f%s)\n",
 			sk.pushAnim, sk.pushLength, sk.pushDown * 100.0f, sk.pushUp * 100.0f,
 			sk.pushSource == FlickitGame::PUSH_MEASURED ? "watched" : (sk.pushSource == FlickitGame::PUSH_BORROWED ? "watched in another push animation" : "as set"),
-			sk.pushHeld * 1000.0f, sk.pushAsked, sk.pushFrom, sk.pushTo, sk.pushAdded);
+			sk.pushByStick ? "the stick was held forward" : "the button was down",
+			sk.pushHeld * 1000.0f, sk.pushAsked, sk.pushFrom, sk.pushTo, sk.pushAdded,
+			!sk.pushAtTop ? "" : sk.pushByStick ? "; the board was already as fast as the stick's pushes go" : "; the board was already at the top speed");
 	}
 	if (sk.cutSerial != flickitCutSerial) {
 		flickitCutSerial = sk.cutSerial;
@@ -1024,6 +1044,9 @@ void flickitGameFrame(device* dev, const Flickit::Output& out) {
 	frame.pop = flickitSettings.jumpPop;
 	frame.push = flickitSettings.push;
 	frame.pushHeld = flickitPushHeld;
+	frame.pushStick = flickitStickPush;
+	frame.pushAtTop = flickitSettings.pushAtTop != 0;
+	frame.stickPush = flickitSettings.stickPush;
 	frame.pushOverTurn = flickitSettings.pushOverTurn != 0;
 	frame.pushMeasure = flickitSettings.pushMeasure != 0;
 	frame.pushFootDown = (float)flickitSettings.pushFootDown * 0.01f;
@@ -1090,6 +1113,35 @@ void flickitPushButtons(device* dev, bool on, bool ollieDown, bool flipDown) {
 	}
 	flickitOllieWas = ollieDown;
 	flickitPushHeld = flickitOlliePush || flickitFlipPush;
+}
+
+// The movement stick held forward pushes as well (StickPush), as the left stick of the newer skate. does
+// by default: again and again while it stays there, up to a share of the top push speed (its "medium
+// push"). It counts once it has been held there for StickPushWait with the board on the ground, so that
+// the Up of a manual (Up, then Down, on the same stick) does not start a push first. Forward is at least
+// halfway up and nearer to straight up than to either side: a stick pushed over to steer does not push.
+// The game still sees the stick as it is (its Up is part of its manuals).
+static const float kStickForward = 0.5f;
+void flickitStickPushes(device* dev, bool on) {
+	if (dev->port != 0) {
+		return;
+	}
+	const float x = ((float)dev->controlData[6] - 128.0f) / 127.0f;
+	const float y = (128.0f - (float)dev->controlData[7]) / 127.0f;    // the stick's byte is below its middle when it is up
+	const bool forward = y >= kStickForward && y >= (x < 0.0f ? -x : x);
+	const bool pushes = on && flickitSeesSkater && flickitRolling && flickitSettings.push > 0 && flickitSettings.stickPush > 0
+		&& FlickitGame::Installed();
+	if (!forward || !pushes) {
+		flickitStickForward = false;
+		flickitStickPush = false;
+		return;
+	}
+	const uint32_t now = SDL_GetTicks();
+	if (!flickitStickForward) {
+		flickitStickForward = true;
+		flickitStickSince = now;
+	}
+	flickitStickPush = now - flickitStickSince >= (uint32_t)flickitSettings.stickPushWait;
 }
 
 // Merges what the recognizer asked for into the pad data. Runs after the real buttons, d-pad and sticks.
@@ -1596,6 +1648,7 @@ void pollController(device* dev, SDL_GameController* controller) {
 					getStick(controller, padbinds.camera, &(dev->controlData[4]), &(dev->controlData[5]));
 				}
 				getStick(controller, padbinds.movement, &(dev->controlData[6]), &(dev->controlData[7]));
+				flickitStickPushes(dev, flickit);
 
 				// With Flickit the camera stick is the board: it never reaches the game as camera input
 				if (flickit) {
@@ -1611,9 +1664,13 @@ void pollController(device* dev, SDL_GameController* controller) {
 		}
 	}
 
-	// Menus, the park editor and pauses drop any half finished gesture
+	// Menus, the park editor and pauses drop any half finished gesture, and the stick's wait to push
 	if (!flickit && dev->port < MAX_PLAYERS) {
 		flickitRecognizers[dev->port].Reset();
+		if (dev->port == 0) {
+			flickitStickForward = false;
+			flickitStickPush = false;
+		}
 	}
 }
 

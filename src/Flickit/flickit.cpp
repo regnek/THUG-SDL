@@ -53,6 +53,8 @@ namespace Flickit {
 	// The same for the push and the steering
 	static const int kRollLeastPercent = 25;
 	static const int kSpinLeastPercent = 25;
+	// The least share of the top push speed the stick's pushes can be set to go up to (StickPush)
+	static const int kStickPushLeastPercent = 10;
 
 	static inline int32_t Since(uint32_t now, uint32_t then) {
 		return (int32_t)(now - then);
@@ -120,6 +122,9 @@ namespace Flickit {
 		s.push = 100;
 		s.pushOnOllie = 1;
 		s.pushOverTurn = 1;
+		s.pushAtTop = 1;
+		s.stickPush = 60;
+		s.stickPushWait = 250;
 		s.pushMeasure = 1;
 		s.pushFootDown = 8;
 		s.pushFootUp = 32;
@@ -185,6 +190,9 @@ namespace Flickit {
 		s.push = s.push <= 0 ? 0 : Clamp(s.push, kRollLeastPercent, kRollMostPercent);
 		s.pushOnOllie = s.pushOnOllie ? 1 : 0;
 		s.pushOverTurn = s.pushOverTurn ? 1 : 0;
+		s.pushAtTop = s.pushAtTop ? 1 : 0;
+		s.stickPush = s.stickPush <= 0 ? 0 : Clamp(s.stickPush, kStickPushLeastPercent, 100);
+		s.stickPushWait = Clamp(s.stickPushWait, 0, 2000);
 		s.pushMeasure = s.pushMeasure ? 1 : 0;
 		s.pushFootDown = Clamp(s.pushFootDown, 0, 90);
 		s.pushFootUp = Clamp(s.pushFootUp, s.pushFootDown + 5, 100);
@@ -1688,7 +1696,12 @@ namespace Flickit {
 
 	PushRun::PushRun() {
 		m_held = false;
+		m_any = false;
 		m_hold = 0.0f;
+		m_atTop = false;
+		m_stickPercent = 0;
+		m_byButton = true;
+		m_atTopPush = false;
 		m_serial = 0;
 		m_pushHold = 0.0f;
 		m_asked = 0.0f;
@@ -1711,8 +1724,29 @@ namespace Flickit {
 		m_askTime = 0.0f;
 		m_hideTime = 0.0f;
 		m_asking = false;
+		m_askButton = false;
 		m_tracking = false;
 		m_target = 0.0f;
+	}
+
+	void PushRun::Rules(bool atTop, int stickPercent) {
+		m_atTop = atTop;
+		m_stickPercent = stickPercent < 0 ? 0 : (stickPercent > 100 ? 100 : stickPercent);
+	}
+
+	// Past the top speed a push of the button's adds nothing, so with the rule for it no speed is too fast to start one
+	static const float kNoLast = 1.0e30f;
+
+	void PushRun::Limits(bool byButton, float units, float& top, float& last) const {
+		if (byButton) {
+			top = kPushTopSpeed * units;
+			last = m_atTop ? kNoLast : kPushLastSpeed * units;
+			return;
+		}
+		// The stick's: its share of the top speed, and no push from as far below that as Skate's
+		// button stops below its top
+		top = kPushTopSpeed * units * (float)m_stickPercent * 0.01f;
+		last = top - (kPushTopSpeed - kPushLastSpeed) * units;
 	}
 
 	bool PushRun::Active() const {
@@ -1747,9 +1781,12 @@ namespace Flickit {
 
 	// While the foot pushes the board is taken up to the speed the push is for, by as much of
 	// its stroke as the foot has behind it (done, 0 to 1). Whatever else pulls at the board
-	// meanwhile is made up for. But no faster than Skate lets a push come in.
+	// meanwhile is made up for. But no faster than Skate lets a push come in. A foot that came
+	// down with the board already past the most the push may get to (a hill) starts from that
+	// most: the push takes the board no further, and does not hold it back either.
 	float PushRun::Pull(float speed, float dt, float units, float done) {
-		const float want = m_from + (m_target - m_from) * done - speed;
+		const float base = m_from < m_target ? m_from : m_target;
+		const float want = base + (m_target - base) * done - speed;
 		const float most = PushStep(speed / units) * (dt / kSkateTick) * units;
 		const float add = want > most ? most : want;
 		if (!(add > 0.0f)) {
@@ -1759,14 +1796,27 @@ namespace Flickit {
 		return add;
 	}
 
-	float PushRun::Step(float dt, float speed, bool held, int percent, const PushAnim& anim, const PushProfile& profile) {
-		// The button. A press asks for a push; how long it stays down is what makes the push strong.
+	float PushRun::Step(float dt, float speed, bool held, int percent, const PushAnim& anim, const PushProfile& profile, bool stick) {
+		// The button, and the stick held forward. Either asks for a push as it goes down; how long
+		// they stay down is what makes the push strong. A button pressed while the stick is held
+		// asks for a push of its own, and the time down goes on from the stick's.
+		if (m_stickPercent <= 0) {
+			stick = false;
+		}
+		const bool any = held || stick;
+		const bool begun = any && !m_any;
 		const bool pressed = held && !m_held;
-		const bool released = !held && m_held;
+		const bool released = !any && m_any;
 		m_held = held;
-		if (pressed) {
+		m_any = any;
+		if (begun) {
 			m_hold = 0.0f;
+		}
+		if (begun || pressed) {
 			m_asking = true;
+		}
+		if (pressed) {
+			m_askButton = true;
 		}
 		if (released) {
 			m_tracking = false;
@@ -1782,7 +1832,7 @@ namespace Flickit {
 		if (dt > kLongFrame) {
 			dt = kLongFrame;
 		}
-		if (held) {
+		if (any) {
 			m_hold += dt;
 		}
 		if (m_tracking) {
@@ -1790,8 +1840,6 @@ namespace Flickit {
 		}
 
 		const float units = kUnitsPerMetre * (float)percent * 0.01f;   // the game's units for one of Skate's m/s
-		const float top = kPushTopSpeed * units;
-		const float last = kPushLastSpeed * units;
 		// How far into its animation the skater is. One that has stopped at its end is at its end.
 		const float share = running ? Clampf(anim.time / anim.length, 0.0f, 1.0f) : 1.0f;
 
@@ -1810,20 +1858,33 @@ namespace Flickit {
 			m_phase = PUSH_NONE;
 		}
 
-		if (m_phase == PUSH_NONE && (m_asking || held)) {
+		float top = 0.0f;
+		float last = 0.0f;
+		if (m_phase == PUSH_NONE && (m_asking || any)) {
+			// A button that is down, or was pressed for it, makes it a push of the button's; else it is the stick's
+			const bool byButton = held || m_askButton;
 			m_asking = false;
-			// From the speed pushing gets to on, no push starts. A press is not kept for later;
-			// a button that stays down pushes again when the board has slowed.
+			m_askButton = false;
+			// From the speed pushing gets to on, no push starts (unless the button's rule says
+			// otherwise). A press is not kept for later; a button that stays down pushes again
+			// when the board has slowed.
+			Limits(byButton, units, top, last);
 			if (speed + add < last) {
 				m_phase = PUSH_ASKED;
+				m_byButton = byButton;
 				m_askTime = 0.0f;
 				m_hideTime = 0.0f;
 				m_askPlay = seen;
 				// The press this push comes from: the one that is down, or a tap that is over
-				m_tracking = held;
+				m_tracking = any;
 				m_pushHold = m_hold;
 			}
 		}
+		// A button that goes down during a push of the stick's makes it the button's
+		if (held && m_phase != PUSH_NONE) {
+			m_byButton = true;
+		}
+		Limits(m_byButton, units, top, last);
 
 		if (m_phase == PUSH_ASKED) {
 			if (running && (share < profile.down || anim.play != m_askPlay)) {
@@ -1843,7 +1904,7 @@ namespace Flickit {
 			else if (!running) {
 				// The game could show the push now. A tap does not wait for that for long.
 				m_askTime += dt;
-				if (!held && m_askTime > kWishMost) {
+				if (!any && m_askTime > kWishMost) {
 					m_phase = PUSH_NONE;
 				}
 			}
@@ -1854,6 +1915,7 @@ namespace Flickit {
 				// The foot starts to push
 				m_from = speed + add;
 				m_added = 0.0f;
+				m_atTopPush = m_from >= top;
 				m_phase = PUSH_CONTACT;
 			}
 			if (m_phase == PUSH_CONTACT) {

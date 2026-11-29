@@ -107,7 +107,9 @@ namespace FlickitGame {
 		bool rolling;           // on the board, on the ground, nothing balanced, not bailing: a push button pushes
 		float speed;            // the game's units per second
 		uint32_t pushSerial;    // goes up when the foot of a push has pushed
-		float pushHeld;         // that push: seconds the button had been down
+		float pushHeld;         // that push: seconds the button (or the stick) had been down
+		bool pushByStick;       // it was the stick's: no button was down for it
+		bool pushAtTop;         // its foot came down with the board at or past what it could take it to
 		float pushAsked;        // the speed it was asked to add
 		float pushAdded;        // the speed it added
 		float pushFrom;         // the speed it started at
@@ -194,6 +196,9 @@ namespace FlickitGame {
 		int pop;                // the speed of a jump in percent of Skate's, 0: the game's own
 		int push;               // the push in percent of Skate's, 0: the game's own kick
 		bool pushHeld;          // a push button is down, and the press is a push
+		bool pushStick;         // the movement stick has been held forward long enough to push (StickPush)
+		bool pushAtTop;         // a push button pushes at any speed, adding nothing past the top (PushAtTop)
+		int stickPush;          // how fast the stick's pushes take the board, percent of the top push speed; 0: none
 		bool pushOverTurn;      // the game's scripts play a push in a turn as well
 		bool pushMeasure;       // the feet are watched in the game's push animations
 		float pushFootDown;     // where the foot pushes in an animation that has not been measured:

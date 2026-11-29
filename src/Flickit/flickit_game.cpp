@@ -1061,6 +1061,10 @@ namespace FlickitGame {
 	static Flickit::PushRun s_push;
 	static Flickit::Steer s_steer;
 	static Flickit::RollBack s_rollBack;
+	// A push button is down and is a push, or the stick has been held forward long enough to push
+	static inline bool PushWanted() {
+		return s_frame.pushHeld || (s_frame.pushStick && s_frame.stickPush > 0);
+	}
 	static bool s_pushAsked = false;     // since the last look the game's ground physics have asked about a kick
 	static int s_pushIdle = 0;           // looks in a row without that
 	static const int kPushIdleMost = 3;
@@ -1574,6 +1578,8 @@ namespace FlickitGame {
 		}
 		out.pushSerial = s_push.Serial();
 		out.pushHeld = s_push.HeldFor();
+		out.pushByStick = s_push.ByStick();
+		out.pushAtTop = s_push.AtTop();
 		out.pushAsked = s_push.Asked();
 		out.pushAdded = s_push.Added();
 		out.pushFrom = s_push.From();
@@ -3271,7 +3277,7 @@ namespace FlickitGame {
 			if (down) {
 				s_push.Reset();     // Down: THUG never kicks with it held, to one side or not. The foot comes back up
 			}
-			else if (s_push.Active() || s_frame.pushHeld) {
+			else if (s_push.Active() || PushWanted()) {
 				// A board that is being pushed is not braking, and one that is about to be has to
 				// get as far as the kick test below
 				return false;
@@ -3479,7 +3485,8 @@ namespace FlickitGame {
 		const int source = PushProfileFor(clip, profile);
 		float* velocity = (float*)(skater + OBJECT_VELOCITY);
 		const float speed = Speed(skater);
-		const float add = s_push.Step(dt, speed, s_frame.pushHeld, s_frame.push, anim, profile);
+		s_push.Rules(s_frame.pushAtTop, s_frame.stickPush);
+		const float add = s_push.Step(dt, speed, s_frame.pushHeld, s_frame.push, anim, profile, s_frame.pushStick);
 		if ((clip >= 0 || byClock) && s_push.Phase() >= Flickit::PUSH_INTO && s_push.Play() == anim.play && s_pushPlay != anim.play) {
 			// A push has taken up with this play of the animation: what the log says of it
 			s_pushPlay = anim.play;
@@ -3910,7 +3917,7 @@ namespace FlickitGame {
 		const float* velocity = (const float*)(skater + OBJECT_VELOCITY);
 		const float* forward = (const float*)(skater + OBJECT_FORWARD);
 		const float backward = -(velocity[0] * forward[0] + velocity[1] * forward[1] + velocity[2] * forward[2]);
-		const bool pushing = s_frame.push > 0 && (s_push.Active() || s_frame.pushHeld);
+		const bool pushing = s_frame.push > 0 && (s_push.Active() || PushWanted());
 		const float waited = s_rollBack.For();
 		if (s_rollBack.Turn(backward, forward[1], *(const float*)(core + CORE_FRAME_LENGTH), pushing, s_frame.rollBack)) {
 			if (backward > Flickit::kStandSpeed && forward[1] >= Flickit::kRollBackSlopeLeast && forward[1] <= Flickit::kRollBackSlopeMost) {
