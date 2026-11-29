@@ -38,6 +38,7 @@ Right stick click          Flickit off / on (for looking around)
 Left stick click (L3)      the camera's angle
 Back                       the map (a press)
 Circle by a car            take it (hold Triangle in it to stop and get out)
+Circle by the helicopter   fly it (see below)
 Circle at another player   his card (the one you look at, or right by you)
 D-pad down / P             the list of the players there
 D-pad (card or list up)    up / down choose, right selects, left closes
@@ -46,8 +47,36 @@ F5 (keyboard)              the clock two hours on (day and night)
 F8 (keyboard)              far detail off / on, to compare
 F10 (keyboard)             the areas off / on, to compare
 
-New in this build: the game only looks where the camera can see
----------------------------------------------------------------
+New in this build: the helicopter
+---------------------------------
+New Jersey's helicopter, the one that flew its loop over the level, now
+stands on the ground in the wide street ahead of you and to the right
+when you start in Jersey (about 1600 units away), its nose toward you.
+Walk or skate up to it and "Press Circle to fly."
+comes up.
+  Left stick forward/back    tilt it forward / back: it goes that way
+  Left stick left/right      turn
+  Right trigger              up
+  Left trigger               down (it eases off near the ground, so it
+                             sets down softly)
+  Triangle                   get out, once it is down on its skids
+  - The rotor takes a couple of seconds to spin up before it lifts. Let go
+    of the stick and it slows to a hover. Top speed is about 150 mph
+    (HeliSpeed=2600 in [Flickit]).
+  - It stays where you get out, rotor running down, to be flown again.
+    A restart in the air drops it to the ground under it.
+  - Walls stop it. The camera is the game's own car camera, higher and
+    farther back (HeliCamera=260 950: height, distance).
+  - High up, far detail gets stricter (up to twice as strict at 3000 up,
+    HeliFarDetail=200), since the camera sees much more of the world.
+  - No engine sound yet: the joined world has no helicopter sound.
+    HeliPad=x y z heading moves where it stands at the start; Heli=0
+    switches it off.
+  - It's all in the DLL: no new world download.
+  - Not tried in the game.
+
+The game only looks where the camera can see (the last build)
+-------------------------------------------------------------
 Every frame it draws, the game went through all 23613 meshes of the
 joined world one by one, to find the quarter or so that are in view. Now
 the world is cut into squares of 2000 units, and a square the camera
@@ -66,8 +95,8 @@ in your notes the game goes through about a third of them.
     it off; Areas=1000 or Areas=4000 makes the squares smaller or bigger.
   - Not tried in the game.
 
-Pushing down the highway, and the stick pushes (the last build)
----------------------------------------------------------------
+Pushing down the highway, and the stick pushes
+----------------------------------------------
 The highway: from New Jersey's bridge down to Manhattan the road falls 2 to
 3 degrees, and on that THUG's gravity is about what the wheels take at the
 top push speed. So the board stayed at 664 units a second or faster, where

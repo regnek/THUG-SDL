@@ -15,6 +15,7 @@
 #include "frames_game.h"
 #include "game.h"
 #include "gamefiles.h"
+#include "heli_game.h"
 #include "patch.h"
 #include "players_game.h"
 #include "worldmap.h"
@@ -639,6 +640,10 @@ namespace WorldMapGame {
 		return s_cardOpen || s_cardAsked || s_listOpen;
 	}
 
+	bool PadBlank() {
+		return s_open || s_holdOff;
+	}
+
 	/******************************************************************/
 	/*  The list of the players there                                 */
 	/******************************************************************/
@@ -736,7 +741,7 @@ namespace WorldMapGame {
 	static void TravelTo(int i, bool mapButtonDown) {
 		const WorldMap::Spot& s = s_spots[i];
 		if (s_where.driving) {
-			Message("Get out of the car to travel");
+			Message(HeliGame::Flying() ? "Set the helicopter down and get out to travel" : "Get out of the car to travel");
 			return;
 		}
 		const float pos[3] = { (float)s.x, (float)s.y, (float)s.z };

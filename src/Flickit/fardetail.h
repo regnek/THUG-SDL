@@ -37,6 +37,21 @@ namespace FarDetail {
 		s.farUnits = ClampInt(s.farUnits, 0, 1000000);
 	}
 
+	// The settings made stricter by k (1 or more: the helicopter high up, heli_game.h): a mesh has to be k times as
+	// big on screen, and only within nearUnits / k is every mesh drawn. 1 (or less, or not a number): as they are.
+	inline Settings Stricter(const Settings& s, double k) {
+		if (!(k > 1.0)) {
+			return s;
+		}
+		k = k > 8.0 ? 8.0 : k;
+		Settings out = s;
+		if (s.pixels > 0) {
+			out.pixels = ClampInt((int)(s.pixels * k + 0.5), 1, 200);
+		}
+		out.nearUnits = ClampInt((int)(s.nearUnits / k + 0.5), 0, 1000000);
+		return out;
+	}
+
 	// Whether the rule leaves anything out at all
 	inline bool Active(const Settings& s) {
 		return s.pixels > 0 || s.farUnits > 0;

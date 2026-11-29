@@ -85,6 +85,11 @@ they have to keep to what the game's code expects there, whatever the compiler m
   areas         in the place of the two calls of the scene draw for the level (the opaque meshes and the
                 rest), which push three arguments and pop them themselves: every return is a plain ret.
                 It calls the scene draw (areas_game.cpp)
+  vehicle update  in CVehicleComponent's table of functions, in the place of its update, which the game calls
+                with this in ecx and nothing on the stack: every return is a plain ret (or a jump into the
+                game's update). It moves the car the skater rides in while he flies the helicopter (heli_game.cpp)
+  vehicle delete  in the same table, in the place of its delete, which takes one argument and pops it: every
+                return is ret 4 (or a jump into the game's delete)
 
 The functions are found without symbols: their addresses are in the DLL's relocation table (they are
 handed to patchCall), and each one refers to the address of the game function it stands in for. The
@@ -130,6 +135,8 @@ FIND_NAMED_NODE = 0x00530AE0
 SCENE_VIEW = 0x0072DE50
 SCENE_MOVE = 0x0074580C
 SCENE_DRAW = 0x004BB970
+VEHICLE_UPDATE = 0x0045F750
+VEHICLE_DELETE = 0x0045FAB0
 
 # push ecx / push edx / push esi / call ... / add esp, 4 / pop edx / pop ecx / ret
 RAIL_CATCH_PATTERN = bytes.fromhex("515256e8") + b"...." + bytes.fromhex("83c4045a59c3")
@@ -189,6 +196,8 @@ NAMES = {
     SCENE_VIEW: "the view the scene is drawn with",
     SCENE_MOVE: "a scene's move",
     SCENE_DRAW: "the scene draw",
+    VEHICLE_UPDATE: "CVehicleComponent::Update",
+    VEHICLE_DELETE: "CVehicleComponent's delete",
 }
 
 
@@ -436,6 +445,7 @@ def check(path):
     frame_end = []
     far_detail = []
     areas = []
+    vehicle_update, vehicle_delete = [], []
     for p in sorted(set(dll.entry(p) for p in pointers)):
         if matches(dll, p, RAIL_CATCH_PATTERN, (4, 8)):
             catch.append(p)
@@ -498,6 +508,10 @@ def check(path):
             pose.append((p, insns))
         elif SCENE_DRAW in refs:
             areas.append((p, insns))
+        elif VEHICLE_UPDATE in refs:
+            vehicle_update.append((p, insns))
+        elif VEHICLE_DELETE in refs:
+            vehicle_delete.append((p, insns))
         elif SCENE_MOVE in refs:
             far_detail.append((p, insns))
         elif GAME_FREE in refs:
@@ -744,6 +758,17 @@ def check(path):
         rets = returns(insns)
         if not rets or any(r != 0 for r in rets):
             problems.append("the areas hook returns with %s, not with a plain ret" % rets)
+
+    # --- the helicopter: in CVehicleComponent's table, in the place of its update and its delete
+    for found, what, pops in ((vehicle_update, "vehicle update hook", 0), (vehicle_delete, "vehicle delete hook", 4)):
+        if len(found) != 1:
+            problems.append("the %s was found %d times" % (what, len(found)))
+        for p, insns in found:
+            show(dll, "%s at %08X" % (what, p), insns)
+            rets = returns(insns)
+            tail = insns and insns[-1].mnemonic == "jmp"
+            if any(r != pops for r in rets) or (not rets and not tail):
+                problems.append("the %s returns with %s: every return has to pop %d bytes" % (what, [hex(r) for r in rets], pops))
 
     # --- frame end (the map)
     if len(frame_end) != 1:

@@ -48,7 +48,9 @@ namespace FarDetailGame {
 			0x83, 0xC4, 0x0C }, "the scene draw's fourth call of it" },
 	};
 
-	static FarDetail::Settings s_settings;
+	static FarDetail::Settings s_base;       // as the ini has them
+	static FarDetail::Settings s_settings;   // as they are now: s_base, stricter while the helicopter is high up
+	static double s_scale = 1.0;
 	static bool s_installed = false;
 	static bool s_on = false;
 	static int s_key = 65;
@@ -59,11 +61,12 @@ namespace FarDetailGame {
 	}
 
 	static void Read(const char* configFile) {
-		FarDetail::SetDefaults(s_settings);
-		s_settings.pixels = (int)GetPrivateProfileIntA(RENDER_SECTION, "FarDetail", s_settings.pixels, configFile);
-		s_settings.nearUnits = (int)GetPrivateProfileIntA(RENDER_SECTION, "FarDetailNear", s_settings.nearUnits, configFile);
-		s_settings.farUnits = (int)GetPrivateProfileIntA(RENDER_SECTION, "DrawDistance", s_settings.farUnits, configFile);
-		FarDetail::Sanitize(s_settings);
+		FarDetail::SetDefaults(s_base);
+		s_base.pixels = (int)GetPrivateProfileIntA(RENDER_SECTION, "FarDetail", s_base.pixels, configFile);
+		s_base.nearUnits = (int)GetPrivateProfileIntA(RENDER_SECTION, "FarDetailNear", s_base.nearUnits, configFile);
+		s_base.farUnits = (int)GetPrivateProfileIntA(RENDER_SECTION, "DrawDistance", s_base.farUnits, configFile);
+		FarDetail::Sanitize(s_base);
+		s_settings = FarDetail::Stricter(s_base, s_scale);
 	}
 
 	void Describe(char* out, size_t size) {
@@ -83,6 +86,9 @@ namespace FarDetailGame {
 			}
 			if (s_settings.farUnits > 0) {
 				n += Str::Format(out + n, size - n, "%snothing drawn past %d", n ? ", " : "", s_settings.farUnits);
+			}
+			if (s_scale > 1.0) {
+				n += Str::Format(out + n, size - n, " (%.2f times as strict: the helicopter is high up)", s_scale);
 			}
 		}
 	}
@@ -176,6 +182,16 @@ namespace FarDetailGame {
 
 	bool On() {
 		return s_installed && s_on && FarDetail::Active(s_settings);
+	}
+
+	void SetScale(float k) {
+		double scale = k > 1.0f ? (double)k : 1.0;
+		scale = floor(scale * 20.0 + 0.5) / 20.0;     // in steps of 0.05, so that it changes now and then, not every frame
+		if (scale == s_scale) {
+			return;
+		}
+		s_scale = scale;
+		s_settings = FarDetail::Stricter(s_base, s_scale);
 	}
 
 	bool Rule(FarDetail::Settings& out, double& pixelsPerSlope) {

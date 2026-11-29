@@ -16,6 +16,7 @@
 #include "Flickit/fardetail_game.h"
 #include "Flickit/worldmap_game.h"
 #include "Flickit/drive_game.h"
+#include "Flickit/heli_game.h"
 #include "Flickit/players_game.h"
 #include "Flickit/daynight_game.h"
 #include "Flickit/frames_game.h"
@@ -501,6 +502,7 @@ void loadFlickitSettings() {
 	}
 	WorldMapGame::Configure(configFile);
 	DriveGame::Configure(configFile);
+	HeliGame::Configure(configFile);
 	PlayersGame::Configure(configFile);
 	DayNightGame::Configure(configFile);
 	FramesGame::Configure(configFile);
@@ -1143,6 +1145,17 @@ void flickitStickPushes(device* dev, bool on) {
 		flickitStickSince = now;
 	}
 	flickitStickPush = now - flickitStickSince >= (uint32_t)flickitSettings.stickPushWait;
+}
+
+// The helicopter (heli_game.h) reads the controller's movement stick and its triggers as they are, without the
+// game's dead zone: the game only sees the triggers as buttons, and with Xbox-style controls off the board not at all
+static void heliSticks(SDL_GameController* controller) {
+	const bool right = padbinds.movement == CONTROLLER_STICK_RIGHT;
+	const float x = (float)SDL_GameControllerGetAxis(controller, right ? SDL_CONTROLLER_AXIS_RIGHTX : SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f;
+	const float up = -(float)SDL_GameControllerGetAxis(controller, right ? SDL_CONTROLLER_AXIS_RIGHTY : SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f;	// SDL: down is positive
+	const float rt = (float)SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) / 32767.0f;
+	const float lt = (float)SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT) / 32767.0f;
+	HeliGame::Sticks(x, up, rt, lt);
 }
 
 // Merges what the recognizer asked for into the pad data. Runs after the real buttons, d-pad and sticks.
@@ -2264,6 +2277,9 @@ void __cdecl processController(device* dev) {
 		DriveGame::GrabMade(flickitGrabMade);
 		// The map: its controls, and the game sees nothing while it is up
 		SDL_GameController* mapPad = players[0].controller && !players[0].lockedOut ? players[0].controller : nullptr;
+		if (mapPad && SDL_GameControllerGetAttached(mapPad)) {
+			heliSticks(mapPad);
+		}
 		WorldMapGame::AfterPoll(dev->controlData, mapPad, (int)flickitCameraButton(), mapSeesMenu(), mapMenuUp());
 		doPauseBuffer(dev);
 	}

@@ -23,6 +23,10 @@ namespace FarDetailGame {
 	// The rule is in, switched on and leaves something out
 	bool On();
 
+	// How much stricter the rule is now (FarDetail::Stricter): 1 as the ini has it; the helicopter sets it from its
+	// height while he flies it (heli_game.h)
+	void SetScale(float k);
+
 	// What it does now in a few words, for the watch on the frames
 	void Describe(char* out, size_t size);
 

@@ -44,6 +44,8 @@ jobs:
           ./worldmap_test
           g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I src/Flickit tests/drive_test.cpp -o drive_test
           ./drive_test
+          g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I src/Flickit tests/heli_test.cpp -o heli_test
+          ./heli_test
           g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I src/Flickit tests/guard_test.cpp -o guard_test
           ./guard_test
           g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I src/Flickit tests/players_test.cpp -o players_test
@@ -73,13 +75,15 @@ jobs:
             python3 scripts/flickit/qbc.py --check scripts/qb/source/scripts/$f.q scripts/qb/compiled/scripts/$f.qb
           done
           # and src/Flickit/flickit_cars_qb.h is what scripts/flickit/cars.q compiles to, src/Flickit/flickit_players_qb.h players.q,
-          # src/Flickit/flickit_daynight_qb.h daynight.q
+          # src/Flickit/flickit_daynight_qb.h daynight.q, src/Flickit/flickit_heli_qb.h heli.q
           python3 scripts/flickit/qbc.py --header scripts/flickit/cars.q /tmp/flickit_cars_qb.h
           diff /tmp/flickit_cars_qb.h src/Flickit/flickit_cars_qb.h
           python3 scripts/flickit/qbc.py --header scripts/flickit/players.q /tmp/flickit_players_qb.h
           diff /tmp/flickit_players_qb.h src/Flickit/flickit_players_qb.h
           python3 scripts/flickit/qbc.py --header scripts/flickit/daynight.q /tmp/flickit_daynight_qb.h
           diff /tmp/flickit_daynight_qb.h src/Flickit/flickit_daynight_qb.h
+          python3 scripts/flickit/qbc.py --header scripts/flickit/heli.q /tmp/flickit_heli_qb.h
+          diff /tmp/flickit_heli_qb.h src/Flickit/flickit_heli_qb.h
 
   build:
     runs-on: windows-latest

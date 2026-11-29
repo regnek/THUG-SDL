@@ -5,6 +5,7 @@
 #include "Flickit/camrel_game.h"
 #include "Flickit/fardetail_game.h"
 #include "Flickit/drive_game.h"
+#include "Flickit/heli_game.h"
 #include "Flickit/guard_game.h"
 #include <d3d9types.h>
 #include <QB/QB.h>
@@ -1182,4 +1183,5 @@ void addScriptCFuncs() {
 	CFuncs::AddFunction("M_SetAspectRatio", CFunc_SetAspectRatio);
 	CFuncs::AddFunction("M_SetFinalScoreDisplay", CFunc_SetFinalScoreDisplay);
 	DriveGame::AddCFuncs();
+	HeliGame::AddCFuncs();
 }

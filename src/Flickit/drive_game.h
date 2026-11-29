@@ -30,8 +30,10 @@ namespace DriveGame {
 		uint8_t* take;             // the game's Circle button: one byte, down or not (cleared for a press that takes a car)
 		bool free;                 // on the ground (or walking), not in a bail, the controls his
 		bool driving;
-		float otherAway;           // how far the other thing Circle is for is (another player: players_game.h), a large
-		                           // number with none: a car only gets Circle when it is nearer
+		bool flying;               // what he drives is the helicopter (heli_game.h), not a car
+		uint8_t* input;            // his input component (the game's picture of his pad is at +0x20)
+		float otherAway;           // how far the other thing Circle is for is (another player: players_game.h, the
+		                           // helicopter: heli_game.h), a large number with none: a car only gets Circle when it is nearer
 	};
 
 	// [Flickit] Cars (1 on), CarReach (how close to a car's body, in game units: 45 by default), CarParkedTime

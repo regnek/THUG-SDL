@@ -1641,7 +1641,7 @@ namespace DriveGame {
 			s_drivenHaveVel = false;
 		}
 		Parties(his, (const uint8_t*)vehicle);
-		if (s.driving && !s_hisTold) {
+		if (s.driving && !s.flying && !s_hisTold) {
 			s_hisTold = true;
 			const bool body = s_partyCount > 0 && s_parties[0].kind == kHis;
 			if (body) {
@@ -1662,7 +1662,7 @@ namespace DriveGame {
 		else if (!s.driving) {
 			s_hisTold = false;
 		}
-		if (s.driving && s_aroundTold < 40 && now - s_aroundAt > 10000) {
+		if (s.driving && !s.flying && s_aroundTold < 40 && now - s_aroundAt > 10000) {
 			s_aroundAt = now;
 			s_aroundTold++;
 			int traffic = 0, loose = 0;
@@ -2069,8 +2069,9 @@ namespace DriveGame {
 			}
 			s_outSeconds = 0.0f;
 		}
-		// He drives PlayerVehicle, and it is the car he took, forgotten above: his again
-		if (s.driving && !s_driven.set && s_lastDriven.set && !s_taken.set && PlayerVehicle(0)) {
+		// He drives PlayerVehicle, and it is the car he took, forgotten above: his again (not the car he rides in
+		// while he flies the helicopter)
+		if (s.driving && !s.flying && !s_driven.set && s_lastDriven.set && !s_taken.set && PlayerVehicle(0)) {
 			s_driven = s_lastDriven;
 			s_lastDriven.set = false;
 			s_back.Remove(s_driven.origin);

@@ -166,11 +166,35 @@ static void TestLastDrawnAt() {
 	Check(FarDetail::LastDrawnAt(100.0, pps, s) == 0.0, "last drawn: nothing left out by its size");
 }
 
+static void TestStricter() {
+	FarDetail::Settings s;
+	FarDetail::SetDefaults(s);
+	s.pixels = 16;
+	FarDetail::Settings t = FarDetail::Stricter(s, 1.0);
+	Check(t.pixels == 16 && t.nearUnits == 8000 && t.farUnits == 0, "stricter by 1: as it was");
+	t = FarDetail::Stricter(s, 2.0);
+	Check(t.pixels == 32 && t.nearUnits == 4000 && t.farUnits == 0, "stricter by 2: twice the pixels, half the near distance");
+	t = FarDetail::Stricter(s, 1.5);
+	Check(t.pixels == 24 && t.nearUnits == 5333, "stricter by 1.5");
+	t = FarDetail::Stricter(s, 100.0);
+	Check(t.pixels == 128 && t.nearUnits == 1000, "stricter by a lot: held to 8");
+	t = FarDetail::Stricter(s, 0.5);
+	Check(t.pixels == 16 && t.nearUnits == 8000, "less than 1: as it was");
+	s.pixels = 0;
+	t = FarDetail::Stricter(s, 2.0);
+	Check(t.pixels == 0 && !FarDetail::Active(t), "no pixels set: none, whatever the height");
+	const double nan = std::numeric_limits<double>::quiet_NaN();
+	s.pixels = 16;
+	t = FarDetail::Stricter(s, nan);
+	Check(t.pixels == 16 && t.nearUnits == 8000, "not a number: as it was");
+}
+
 int main() {
 	TestSettings();
 	TestScale();
 	TestShown();
 	TestLastDrawnAt();
+	TestStricter();
 	std::printf("%d checks, %d failed\n", s_checks, s_failed);
 	return s_failed ? 1 : 0;
 }

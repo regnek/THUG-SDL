@@ -51,6 +51,9 @@ namespace WorldMapGame {
 	bool AskCard(const Players::Identity& who);
 	// The card or the players' list is up (or the card is to open)
 	bool CardOpen();
+	// The game's picture of the pad is left blank on this frame: the map is up, or a button down when it closed is
+	// still held (for what reads the controller itself, as the helicopter does: heli_game.h)
+	bool PadBlank();
 	// Whether player one's d-pad is the card's or the list's on this frame (they are up, or it is still down
 	// from closing one): then the game is not to get it. controller: player one's.
 	bool DpadTaken(SDL_GameController* controller);

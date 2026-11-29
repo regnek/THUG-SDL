@@ -1,5 +1,6 @@
 #include "script.h"
 #include "Flickit/drive_game.h"
+#include "Flickit/heli_game.h"
 #include "Flickit/players_game.h"
 #include "Flickit/daynight_game.h"
 #include "Flickit/flickit_game.h"
@@ -100,6 +101,7 @@ void initScriptPatch() {
 	setCavemanKeys();
 	setLadderGrabKeys();
 	DriveGame::AtScriptsLoaded();   /* Flickit's car scripts */
+	HeliGame::AtScriptsLoaded();    /* its helicopter */
 	PlayersGame::AtScriptsLoaded(); /* and its player scripts */
 	DayNightGame::AtScriptsLoaded(); /* and its day and night */
 }

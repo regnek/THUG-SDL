@@ -5,6 +5,7 @@
 #include "autosave.h"
 #include "bigworld.h"
 #include "drive_game.h"
+#include "heli_game.h"
 #include "players_game.h"
 #include "daynight_game.h"
 
@@ -3162,23 +3163,32 @@ namespace FlickitGame {
 		}
 	}
 
-	// The other players (players_game.h) and the cars (drive_game.h): him as they need him, once a frame after
-	// the game has read his pad. Circle is for the nearer of a player and a car in reach.
+	// The other players (players_game.h), the cars (drive_game.h) and the helicopter (heli_game.h): him as they need
+	// him, once a frame after the game has read his pad. Circle is for the nearest of a player, a car and the
+	// helicopter in reach.
 	static void CarsFrame(uint8_t* skater, const uint8_t* core, uint8_t* input) {
 		const uint8_t* state = *(const uint8_t* const*)(core + CORE_STATE);
 		DriveGame::Skater s;
 		s.object = skater;
 		s.pos = (const float*)(skater + OBJECT_POSITION);
 		s.take = input + INPUT_CIRCLE_PRESSED;
+		s.input = input;
+		s.flying = false;
 		s.otherAway = 1.0e9f;
 		s.driving = state && state[STATE_DRIVING] != 0;
 		s.free = state && !s.driving && state[STATE_BAILING] == 0 && *(const int32_t*)(state + STATE_STATE) == 0
 			&& input[INPUT_DISABLED] == 0 && input[INPUT_NET_DISABLED] == 0
 			&& Watchdog::Sane((const float*)(skater + OBJECT_POSITION), 3);
+		HeliGame::BeforeCars(s);
+		s.flying = s.driving && HeliGame::Flying();
 		PlayersGame::Frame(s);
-		s.otherAway = PlayersGame::NearestAway();
+		const float playerAway = PlayersGame::NearestAway();
+		const float heliAway = HeliGame::Away();
+		s.otherAway = playerAway < heliAway ? playerAway : heliAway;
 		DriveGame::PadFrame(s);
-		PlayersGame::AfterCars(s, DriveGame::CarAway());
+		const float carAway = DriveGame::CarAway();
+		HeliGame::AfterCars(s, playerAway < carAway ? playerAway : carAway);
+		PlayersGame::AfterCars(s, carAway < heliAway ? carAway : heliAway);
 	}
 
 	// The news of the collision's faces in a box (BigWorld), once a second and 30 times a session at most:
