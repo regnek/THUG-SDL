@@ -139,6 +139,7 @@ namespace HeliGame {
 		uint32_t nodeArray, className, name, model, skeletonName, car;
 		uint32_t setup, policeSetup, pos, cameraHeight, cameraDistance;
 		uint32_t parkScript, boardScript, exitScript, promptScript, promptOffScript, landFirstScript;
+		uint32_t soundOnScript, soundSetScript, soundOffScript, volParam, pitchParam;
 	};
 	static Names s_n;
 
@@ -151,6 +152,7 @@ namespace HeliGame {
 	static float s_cameraHeight = 260.0f;
 	static float s_cameraDistance = 950.0f;
 	static float s_farDetailMost = 2.0f;
+	static bool s_soundOn = true;            // HeliSound: Hawaii's helicopter loop on it while its rotor turns
 	static const float kReach = 120.0f;
 
 	static int s_ready = 0;                  // 1: the game is as expected, -1: not
@@ -163,6 +165,8 @@ namespace HeliGame {
 	static uint8_t* s_body = 0;              // its object and its rotor's, as last parked
 	static uint8_t* s_rotor = 0;
 	static Heli::State s_state;
+	static Heli::SoundTrack s_sound = Heli::NoSound();     // its loop, as last told to the game (on s_body)
+	static int s_soundsTold = 0;
 	static Heli::Ground s_ground;            // under its corners, as last looked at
 	static bool s_flying = false;            // he is in it: from Flickit_HeliPlace to Flickit_HeliLeave (or the end of
 	                                         // the car he rides in)
@@ -220,6 +224,11 @@ namespace HeliGame {
 		s_n.promptScript = Flickit::NameChecksum("Flickit_HeliPrompt");
 		s_n.promptOffScript = Flickit::NameChecksum("Flickit_HeliPromptOff");
 		s_n.landFirstScript = Flickit::NameChecksum("Flickit_HeliLandFirst");
+		s_n.soundOnScript = Flickit::NameChecksum("Flickit_HeliSoundOn");
+		s_n.soundSetScript = Flickit::NameChecksum("Flickit_HeliSoundSet");
+		s_n.soundOffScript = Flickit::NameChecksum("Flickit_HeliSoundOff");
+		s_n.volParam = Flickit::NameChecksum("vol");
+		s_n.pitchParam = Flickit::NameChecksum("pitch");
 	}
 
 	/******************************************************************/
@@ -358,8 +367,9 @@ namespace HeliGame {
 			if (Game::IsScript(s_n.boardScript) && Game::IsScript(s_n.exitScript) && Game::IsScript(s_n.parkScript)) {
 				s_parsed = 1;
 				Note("Heli: on; top speed %.0f, the pad at (%.0f %.0f %.0f) facing %.0f degrees, camera %.0f up and %.0f back, far detail %.0f%% "
-					"as strict 3000 up; the game has Flickit's helicopter scripts (%u bytes)\n", s_tuning.topSpeed, s_pad[0], s_pad[1], s_pad[2],
-					s_padHeading * 180.0f / Heli::kPi, s_cameraHeight, s_cameraDistance, s_farDetailMost * 100.0f, (unsigned)sizeof(data));
+					"as strict 3000 up, sound %s; the game has Flickit's helicopter scripts (%u bytes)\n", s_tuning.topSpeed, s_pad[0], s_pad[1], s_pad[2],
+					s_padHeading * 180.0f / Heli::kPi, s_cameraHeight, s_cameraDistance, s_farDetailMost * 100.0f, s_soundOn ? "on" : "off",
+					(unsigned)sizeof(data));
 			}
 			else {
 				s_parsed = -1;
@@ -443,6 +453,7 @@ namespace HeliGame {
 	static void Park(uint8_t* body, uint8_t* rotor) {
 		s_body = body;
 		s_rotor = rotor;
+		s_sound = Heli::NoSound();               // a sound of ours went with the object it was on
 		Script::LazyStruct* p = Script::LazyStruct::s_create();
 		bool ran = false;
 		if (p) {
@@ -469,6 +480,7 @@ namespace HeliGame {
 		s_found = false;
 		s_body = 0;
 		s_rotor = 0;
+		s_sound = Heli::NoSound();
 		s_flying = false;
 		s_carrier = 0;
 		s_boarding = false;
@@ -659,8 +671,56 @@ namespace HeliGame {
 		}
 	}
 
+	// Its sound: Hawaii's helicopter loop (the joined world loads it with Hawaii) on its body while the rotor turns,
+	// louder and higher as the rotor spins up, and stopped once it is still. With HeliSound=0, or Heli=0, a loop that
+	// is on stops.
+	static void TellSound(uint32_t script, const Heli::Sound& level) {
+		Script::LazyStruct* p = Script::LazyStruct::s_create();
+		if (!p) {
+			return;
+		}
+		p->AddChecksum(s_n.bodyParam, s_n.body);
+		p->AddFloat(s_n.volParam, level.volume);
+		p->AddFloat(s_n.pitchParam, level.pitch);
+		const bool ran = RunScriptOf(script, p, 0);
+		Script::LazyStruct::s_free(p);
+		if (!ran && s_soundsTold < 5) {
+			s_soundsTold++;
+			Note("Heli: could not run %s for its sound\n", script == s_n.soundOnScript ? "Flickit_HeliSoundOn"
+				: (script == s_n.soundSetScript ? "Flickit_HeliSoundSet" : "Flickit_HeliSoundOff"));
+		}
+	}
+
+	static void SoundFrame(float dt) {
+		if (!s_body) {
+			return;
+		}
+		Heli::Sound level;
+		const Heli::SoundDo what = Heli::SoundStep(s_sound, s_soundOn ? s_state.rotor : 0.0f, dt, &level);
+		if (what == Heli::kSoundStart) {
+			TellSound(s_n.soundOnScript, level);
+		}
+		else if (what == Heli::kSoundSet) {
+			TellSound(s_n.soundSetScript, level);
+		}
+		else if (what == Heli::kSoundStop) {
+			TellSound(s_n.soundOffScript, level);
+		}
+	}
+
+	// Heli=0 with its loop on: off, on the object it is on (if that is still the level's helicopter)
+	static void SoundOffNow() {
+		if (s_sound.playing && s_body && ResolveToObject(s_n.body) == s_body) {
+			TellSound(s_n.soundOffScript, Heli::SoundFor(0.0f));
+		}
+		s_sound = Heli::NoSound();
+	}
+
 	void BeforeCars(const DriveGame::Skater& s) {
 		s_away = 1.0e9f;
+		if (!s_on && s_sound.playing && s_ready > 0 && s_parsed > 0) {
+			SoundOffNow();
+		}
 		if (!s_on || !FlickitGame::Installed() || !Ready() || !Parsed() || !s.object || !s.pos) {
 			return;
 		}
@@ -684,6 +744,7 @@ namespace HeliGame {
 			}
 			s_body = 0;
 			s_rotor = 0;
+			s_sound = Heli::NoSound();
 			PromptOff();
 			return;
 		}
@@ -722,6 +783,7 @@ namespace HeliGame {
 		}
 
 		Frame(s.object, s.input, dt);
+		SoundFrame(dt);
 
 		if (s_flying) {
 			FarDetailGame::SetScale(Heli::FarDetailScale(s_state.aboveGround, s_farDetailMost));
@@ -942,6 +1004,7 @@ namespace HeliGame {
 			s_cameraHeight = height;
 			s_cameraDistance = distance;
 		}
+		s_soundOn = GetPrivateProfileIntA(FLICKIT_SECTION, "HeliSound", 1, configFile) != 0;
 		int farDetail = (int)GetPrivateProfileIntA(FLICKIT_SECTION, "HeliFarDetail", 200, configFile);
 		farDetail = farDetail < 100 ? 100 : (farDetail > 800 ? 800 : farDetail);
 		s_farDetailMost = (float)farDetail / 100.0f;

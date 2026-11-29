@@ -501,6 +501,75 @@ namespace Heli {
 		return 1.0f + (Clamp(most, 1.0f, 8.0f) - 1.0f) * share;
 	}
 
+	// Its sound: Hawaii's helicopter loop on its body while the rotor turns, louder and higher as the rotor spins up.
+	// In percent of the loop as it starts (full loudness, its own pitch).
+	struct Sound {
+		float volume;
+		float pitch;
+	};
+	inline Sound SoundFor(float rotor) {
+		const float r = rotor > 0.0f ? (rotor < 1.0f ? rotor : 1.0f) : 0.0f;      // NaN: still
+		Sound s;
+		s.volume = 30.0f + 70.0f * r;
+		s.pitch = 40.0f + 60.0f * r;
+		return s;
+	}
+
+	// What to tell the game on a frame: start the loop once the rotor turns, give it its level again when that has
+	// moved kSoundStep points and kSoundEvery seconds have passed (or any amount after a second), stop it once the
+	// rotor is still
+	enum SoundDo { kSoundNothing = 0, kSoundStart, kSoundSet, kSoundStop };
+	static const float kSoundStep = 3.0f;
+	static const float kSoundEvery = 0.15f;
+	struct SoundTrack {
+		bool playing;
+		float volume, pitch;  // as last told
+		float since;          // seconds since then
+	};
+	inline SoundTrack NoSound() {
+		SoundTrack t;
+		t.playing = false;
+		t.volume = 0.0f;
+		t.pitch = 0.0f;
+		t.since = 0.0f;
+		return t;
+	}
+	inline SoundDo SoundStep(SoundTrack& t, float rotor, float dt, Sound* told) {
+		if (dt > 0.0f && dt < 10.0f) {
+			t.since += dt;
+		}
+		const bool turning = rotor > 0.001f;                                        // NaN: still
+		const Sound s = SoundFor(rotor);
+		if (!t.playing) {
+			if (!turning) {
+				return kSoundNothing;
+			}
+			t.playing = true;
+		}
+		else if (!turning) {
+			t = NoSound();
+			*told = s;
+			return kSoundStop;
+		}
+		else {
+			const float dv = fabsf(s.volume - t.volume), dp = fabsf(s.pitch - t.pitch);
+			const float moved = dv > dp ? dv : dp;
+			if (!((moved >= kSoundStep && t.since >= kSoundEvery) || (moved > 0.01f && t.since >= 1.0f))) {
+				return kSoundNothing;
+			}
+			*told = s;
+			t.volume = s.volume;
+			t.pitch = s.pitch;
+			t.since = 0.0f;
+			return kSoundSet;
+		}
+		*told = s;
+		t.volume = s.volume;
+		t.pitch = s.pitch;
+		t.since = 0.0f;
+		return kSoundStart;
+	}
+
 	// The pad spot from the ini: "x y z heading" (degrees); false when it is not four numbers
 	inline bool ParseSpot(const char* text, float pos[3], float* heading) {
 		if (!text) {

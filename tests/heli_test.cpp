@@ -387,6 +387,54 @@ static void TestSpot() {
 	Check(!Heli::ParseSpot("", pos, &heading) && !Heli::ParseSpot(0, pos, &heading), "nothing: not a spot");
 }
 
+static void TestSound() {
+	const Heli::Sound still = Heli::SoundFor(0.0f), full = Heli::SoundFor(1.0f), half = Heli::SoundFor(0.5f);
+	Check(Near(still.volume, 30.0f) && Near(still.pitch, 40.0f), "the sound with the rotor still: quiet and low");
+	Check(Near(full.volume, 100.0f) && Near(full.pitch, 100.0f), "at flying speed: the loop as it is");
+	Check(Near(half.volume, 65.0f) && Near(half.pitch, 70.0f), "halfway: halfway");
+	Check(Near(Heli::SoundFor(2.0f).volume, 100.0f) && Near(Heli::SoundFor(-1.0f).pitch, 40.0f), "the spin past its ends: clamped");
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+	Check(Near(Heli::SoundFor(nan).volume, 30.0f), "a NaN spin: as still");
+
+	Heli::SoundTrack t = Heli::NoSound();
+	Heli::Sound told = { -1.0f, -1.0f };
+	Check(Heli::SoundStep(t, 0.0f, 0.016f, &told) == Heli::kSoundNothing && !t.playing, "rotor still: no sound");
+	Check(Heli::SoundStep(t, nan, 0.016f, &told) == Heli::kSoundNothing && !t.playing, "a NaN spin: no sound");
+	Check(Heli::SoundStep(t, 0.01f, 0.016f, &told) == Heli::kSoundStart && t.playing && Near(told.pitch, 40.6f), "the rotor turns: the loop starts, at its level");
+	// spinning up at 1/2.5 a second: a new level every 0.15 s or so, never two in a frame's time
+	int sets = 0, starts = 0, stops = 0;
+	float rotor = 0.01f;
+	for (int i = 0; i < 160; i++) {
+		rotor = rotor + 0.016f / 2.5f < 1.0f ? rotor + 0.016f / 2.5f : 1.0f;
+		const Heli::SoundDo d = Heli::SoundStep(t, rotor, 0.016f, &told);
+		sets += d == Heli::kSoundSet;
+		starts += d == Heli::kSoundStart;
+		stops += d == Heli::kSoundStop;
+	}
+	Check(starts == 0 && stops == 0 && sets >= 12 && sets <= 20, "spinning up: its level told 12 to 20 times in 2.5 s");
+	Check(Near(t.pitch, 100.0f, 1.0f) || t.pitch >= 97.0f, "up to speed: told about its full pitch");
+	// at speed: nothing more to say
+	int more = 0;
+	for (int i = 0; i < 200; i++) {
+		more += Heli::SoundStep(t, 1.0f, 0.016f, &told) != Heli::kSoundNothing;
+	}
+	Check(more <= 1, "at speed: at most the last bit of it told");
+	// a small change: told once a second has passed
+	Heli::SoundTrack u = t;
+	u.since = 0.0f;
+	Check(Heli::SoundStep(u, 0.99f, 0.5f, &told) == Heli::kSoundNothing, "a small change: not at once");
+	Check(Heli::SoundStep(u, 0.99f, 0.6f, &told) == Heli::kSoundSet, "a small change: after a second");
+	// running down and still: it stops, once
+	Heli::SoundTrack w = t;
+	Check(Heli::SoundStep(w, 0.0f, 0.016f, &told) == Heli::kSoundStop && !w.playing, "rotor still: the loop stops");
+	Check(Heli::SoundStep(w, 0.0f, 0.016f, &told) == Heli::kSoundNothing, "and stays stopped");
+	// a pause (no time) or a huge step changes no timing
+	Heli::SoundTrack v = t;
+	v.since = 0.0f;
+	Check(Heli::SoundStep(v, 0.5f, 0.0f, &told) == Heli::kSoundNothing && Heli::SoundStep(v, 0.5f, 100.0f, &told) == Heli::kSoundNothing,
+		"no time passing: nothing told");
+}
+
 int main() {
 	TestPad();
 	TestRows();
@@ -399,6 +447,7 @@ int main() {
 	TestOut();
 	TestFarDetail();
 	TestSpot();
+	TestSound();
 	std::printf("%d checks, %d failed\n", s_checks, s_failed);
 	return s_failed == 0 ? 0 : 1;
 }

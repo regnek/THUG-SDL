@@ -47,8 +47,20 @@ F5 (keyboard)              the clock two hours on (day and night)
 F8 (keyboard)              far detail off / on, to compare
 F10 (keyboard)             the areas off / on, to compare
 
-New in this build: the helicopter
----------------------------------
+New in this build: the helicopter's sound
+-----------------------------------------
+The helicopter now sounds like one: Hawaii's helicopter loop, which comes
+with the Hawaii world download (fix 21). It starts as the rotor starts to
+turn, gets louder and higher as the rotor comes up to speed, falls away as
+it runs down after you get out, and stops once the rotor is still. It is
+played on the helicopter itself, so you hear it from where it is.
+  - HeliSound=0 in [Flickit] turns it off.
+  - With an older world (no Hawaii) the loop isn't there and the
+    helicopter stays silent; nothing else changes.
+  - Not tried in the game.
+
+The helicopter (the last build)
+-------------------------------
 New Jersey's helicopter, the one that flew its loop over the level, now
 stands on the ground in the wide street ahead of you and to the right
 when you start in Jersey (about 1600 units away), its nose toward you.
@@ -69,13 +81,15 @@ comes up.
     farther back (HeliCamera=260 950: height, distance).
   - High up, far detail gets stricter (up to twice as strict at 3000 up,
     HeliFarDetail=200), since the camera sees much more of the world.
-  - No engine sound yet: the joined world has no helicopter sound.
+  - Its sound is Hawaii's helicopter loop: it spins up with the rotor and
+    runs down with it (HeliSound=0 turns it off). The loop comes with the
+    Hawaii world download; without it the helicopter is silent.
     HeliPad=x y z heading moves where it stands at the start; Heli=0
     switches it off.
-  - It's all in the DLL: no new world download.
+  - The rest is all in the DLL.
   - Not tried in the game.
 
-The game only looks where the camera can see (the last build)
+The game only looks where the camera can see (two builds ago)
 -------------------------------------------------------------
 Every frame it draws, the game went through all 23613 meshes of the
 joined world one by one, to find the quarter or so that are in view. Now
@@ -123,8 +137,8 @@ to a medium speed (its "Left Stick Forward to Medium Push"). In Skate 1 to
     off, StickPushWait=250 is the quarter second (in ms).
   - Not tried in the game.
 
-The hill on shallow streets, and what slows the frames (two builds ago)
------------------------------------------------------------------------
+The hill on shallow streets, and what slows the frames (an earlier build)
+-------------------------------------------------------------------------
 The hill: he still turned round. Where you pushed from a stop (New Jersey,
 around x -1400, z 1150) the street rises 1.58 degrees, and the last build
 only stood in for THUG's turn from 2 degrees up. On 1.58 degrees the hill

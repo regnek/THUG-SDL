@@ -30,6 +30,28 @@ SCRIPT Flickit_HeliStill
 	Block
 ENDSCRIPT
 
+// Its sound while its rotor turns (src/Flickit/heli_game.cpp: body; vol and pitch, in percent of the loop as it
+// starts): Hawaii's helicopter loop, which the joined world loads with Hawaii (following the object as it moves).
+// It starts as Hawaii plays it on its own helicopter (vol 250, pitch 100) and goes at once to the level asked for.
+SCRIPT Flickit_HeliSoundOn
+	IF ObjectExists id = <body>
+		<body> : Obj_PlaySound HI_HelicopterLoop vol = 250 pitch = 100 dropoff = 400
+		<body> : Obj_AdjustSound HI_HelicopterLoop volumePercent = <vol> volumeStep = 100 pitchPercent = <pitch> pitchStep = 100
+	ENDIF
+ENDSCRIPT
+
+SCRIPT Flickit_HeliSoundSet
+	IF ObjectExists id = <body>
+		<body> : Obj_AdjustSound HI_HelicopterLoop volumePercent = <vol> volumeStep = 2 pitchPercent = <pitch> pitchStep = 2
+	ENDIF
+ENDSCRIPT
+
+SCRIPT Flickit_HeliSoundOff
+	IF ObjectExists id = <body>
+		<body> : Obj_StopSound HI_HelicopterLoop
+	ENDIF
+ENDSCRIPT
+
 // Circle beside it (src/Flickit/heli_game.cpp: setup, the setup of the game's drivable car he rides in, model, the
 // model of a car of the level that is loaded, pos, where the helicopter is). The car is the game's own, made here as
 // createPlayerVehicle makes it but without its engine sound (createPlayerVehicle makes nothing when there is a
