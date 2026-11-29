@@ -13,6 +13,7 @@
 
 #include "frames.h"
 #include "frames_game.h"
+#include "areas_game.h"
 #include "camrel_game.h"
 #include "fardetail_game.h"
 #include "flickit_game.h"
@@ -25,7 +26,7 @@
 #endif
 
 namespace FramesGame {
-	DrawTally g_draw = { 0, 0, 0, 0, 0, 0, 0 };
+	DrawTally g_draw = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 	static const double kPeriodSeconds = FRAMES_PERIOD_SECONDS;
 	static const size_t kScanWords = 4096;          // of the stack, from its top, looked through for a caller
@@ -64,6 +65,7 @@ namespace FramesGame {
 		bool driving;
 		bool relative;          // the level is drawn relative to the meshes' middles
 		char farDetail[120];    // what far detail does now (fardetail_game.h)
+		char areas[120];        // and the areas (areas_game.h)
 	};
 	static Asked s_asked;
 	static char s_lines[8][1200];
@@ -261,8 +263,8 @@ namespace FramesGame {
 			if (a.skaterKnown) {
 				Str::Format(where, sizeof(where), "; he was at (%.0f %.0f %.0f)%s", a.pos[0], a.pos[1], a.pos[2], a.driving ? ", driving" : "");
 			}
-			Line("Frames: %s: %s%s; the level drawn %s; %s", a.slow ? "a slow stretch" : "a stretch to compare with", text, where,
-				a.relative ? "relative to the meshes' middles" : "as the game does", a.farDetail);
+			Line("Frames: %s: %s%s; the level drawn %s; %s; %s", a.slow ? "a slow stretch" : "a stretch to compare with", text, where,
+				a.relative ? "relative to the meshes' middles" : "as the game does", a.farDetail, a.areas);
 			if (s_all.at.Total() >= 50) {
 				Tell(s_all, "all of it");
 			}
@@ -428,6 +430,7 @@ namespace FramesGame {
 			a.driving = w.driving;
 			a.relative = CamRelGame::On();
 			FarDetailGame::Describe(a.farDetail, sizeof(a.farDetail));
+			AreasGame::Describe(a.areas, sizeof(a.areas));
 			InterlockedExchange(&s_report, 1);
 		}
 		else if (tell) {
@@ -496,6 +499,8 @@ namespace FramesGame {
 			f.draws = g_draw.draws;
 			f.shifted = g_draw.shifted;
 			f.leftOut = g_draw.leftOut;
+			f.looked = g_draw.looked;
+			f.meshes = g_draw.meshes;
 			f.shown = s_renderEndTsc > s_lastTsc && tsc > s_renderEndTsc;     // its drawing came to an end
 			// (the processor's ticks in ms, by this frame's own length)
 			const double ms = f.whole / (double)(tsc - s_lastTsc);
@@ -520,6 +525,8 @@ namespace FramesGame {
 		g_draw.draws = 0;
 		g_draw.shifted = 0;
 		g_draw.leftOut = 0;
+		g_draw.looked = 0;
+		g_draw.meshes = 0;
 		g_draw.first = 0;
 		g_draw.inCall = 0;
 		g_draw.own = 0;

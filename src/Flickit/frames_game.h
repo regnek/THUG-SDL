@@ -33,6 +33,8 @@ namespace FramesGame {
 		uint64_t inCall;        // inside Direct3D's draw calls
 		uint64_t own;           // the rest of the mesh draw's hook
 		uint32_t leftOut;       // meshes the game would have drawn that far detail left out (fardetail_game.cpp)
+		uint32_t looked;        // meshes the scene draw went through for the level (areas_game.cpp) ...
+		uint32_t meshes;        // ... of the level's meshes in the groups it drew
 	};
 	extern DrawTally g_draw;
 

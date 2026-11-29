@@ -1,6 +1,7 @@
 #include "config.h"
 #include "Flickit/memory.h"
 #include "Flickit/bigworld.h"
+#include "Flickit/areas_game.h"
 #include "Flickit/camrel_game.h"
 #include "Flickit/fardetail_game.h"
 #include "Flickit/drive_game.h"
@@ -154,6 +155,7 @@ void InitPatch() {
 	BigWorld::AtStartup(configFile);
 	CamRelGame::AtStartup(configFile);
 	FarDetailGame::AtStartup(configFile);
+	AreasGame::AtStartup(configFile);
 	GuardGame::AtStartup(configFile);
 	Log::TypedLog(CHN_DLL, "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<Initializing INI settings\n");
 	Log::TypedLog(CHN_DLL, "Intro movies\t\t\t\t\t%s\n", intromovies ? "Enabled" : "Disabled");

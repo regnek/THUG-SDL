@@ -1,6 +1,8 @@
 #pragma once
 #include <stddef.h>
 
+#include "fardetail.h"
+
 // Far detail (fardetail.h) in the game: the rule takes the place of a test the game's scene draw makes of
 // every mesh of the level, every frame drawn (0x004BB300, called from four places in 0x004BB970 with the
 // mesh, its material's checksum and the game's own say from its sphere test). In this exe that test is 469
@@ -23,4 +25,8 @@ namespace FarDetailGame {
 
 	// What it does now in a few words, for the watch on the frames
 	void Describe(char* out, size_t size);
+
+	// The rule as it is now, for the areas (areas.h): its settings, and how many pixels a unit makes at a
+	// distance of one. False when it leaves nothing out (not in, switched off, nothing set, no perspective).
+	bool Rule(FarDetail::Settings& out, double& pixelsPerSlope);
 }

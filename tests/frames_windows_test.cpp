@@ -64,6 +64,12 @@ namespace FarDetailGame {
 	}
 }
 
+namespace AreasGame {
+	void Describe(char* out, size_t size) {
+		Str::Copy(out, size, "areas as this test has them");
+	}
+}
+
 static int s_checks = 0;
 static int s_failed = 0;
 
@@ -211,6 +217,7 @@ int main() {
 		&& slow.find("relative to the meshes' middles") != std::string::npos, "a slow stretch has its draws and its parts");
 	Check(slow.find(" of them drawn (") != std::string::npos, "the frames drawn are counted (each frame here comes to the end of its drawing)");
 	Check(slow.find("; far detail as this test draws it") != std::string::npos, "the stretch says what far detail does");
+	Check(slow.find("; areas as this test has them") != std::string::npos, "the stretch says what the areas do");
 	Check(Count("the longest 3") >= 1 || Count("the longest 4") >= 1, "the frame that hung is the longest of its stretch (300 ms and more)");
 
 	// where the time went: in this program ("the game"), and called from the place in Work that Busy goes back to

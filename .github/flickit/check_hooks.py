@@ -82,6 +82,9 @@ they have to keep to what the game's code expects there, whatever the compiler m
                 which its four callers call with three arguments and pop themselves: the answer in al,
                 every return is a plain ret. It reads the view the scene is drawn with and a scene's
                 move (fardetail_game.cpp)
+  areas         in the place of the two calls of the scene draw for the level (the opaque meshes and the
+                rest), which push three arguments and pop them themselves: every return is a plain ret.
+                It calls the scene draw (areas_game.cpp)
 
 The functions are found without symbols: their addresses are in the DLL's relocation table (they are
 handed to patchCall), and each one refers to the address of the game function it stands in for. The
@@ -126,6 +129,7 @@ SETUP_BACK = 0x004B6291
 FIND_NAMED_NODE = 0x00530AE0
 SCENE_VIEW = 0x0072DE50
 SCENE_MOVE = 0x0074580C
+SCENE_DRAW = 0x004BB970
 
 # push ecx / push edx / push esi / call ... / add esp, 4 / pop edx / pop ecx / ret
 RAIL_CATCH_PATTERN = bytes.fromhex("515256e8") + b"...." + bytes.fromhex("83c4045a59c3")
@@ -184,6 +188,7 @@ NAMES = {
     FIND_NAMED_NODE: "the look-up of a node by its name",
     SCENE_VIEW: "the view the scene is drawn with",
     SCENE_MOVE: "a scene's move",
+    SCENE_DRAW: "the scene draw",
 }
 
 
@@ -430,6 +435,7 @@ def check(path):
     mesh_draw, mesh_setup, copy_free = [], [], []
     frame_end = []
     far_detail = []
+    areas = []
     for p in sorted(set(dll.entry(p) for p in pointers)):
         if matches(dll, p, RAIL_CATCH_PATTERN, (4, 8)):
             catch.append(p)
@@ -490,6 +496,8 @@ def check(path):
             blend_start.append((p, insns))
         elif POSE_BLEND in refs:
             pose.append((p, insns))
+        elif SCENE_DRAW in refs:
+            areas.append((p, insns))
         elif SCENE_MOVE in refs:
             far_detail.append((p, insns))
         elif GAME_FREE in refs:
@@ -727,6 +735,15 @@ def check(path):
             problems.append("the far detail hook returns with %s, not with a plain ret" % rets)
         if SCENE_VIEW not in dll.game_refs(insns):
             problems.append("the far detail hook does not read the view the scene is drawn with")
+
+    # --- areas
+    if len(areas) != 1:
+        problems.append("the areas hook was found %d times" % len(areas))
+    for p, insns in areas:
+        show(dll, "areas hook at %08X" % p, insns)
+        rets = returns(insns)
+        if not rets or any(r != 0 for r in rets):
+            problems.append("the areas hook returns with %s, not with a plain ret" % rets)
 
     # --- frame end (the map)
     if len(frame_end) != 1:

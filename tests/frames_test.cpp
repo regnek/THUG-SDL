@@ -153,6 +153,8 @@ static Frames::FrameTimes Plain(double ms) {
 	f.draws = 0;
 	f.shifted = 0;
 	f.leftOut = 0;
+	f.looked = 0;
+	f.meshes = 0;
 	f.shown = false;
 	return f;
 }
@@ -272,6 +274,8 @@ static void TestPace() {
 				f.ownDraw = 0.2;
 				f.draws = 3000;
 				f.leftOut = 1500;
+				f.looked = 7800;
+				f.meshes = 23613;
 			}
 			skip.Frame(f);
 		}
@@ -283,6 +287,8 @@ static void TestPace() {
 			"pace: the frames drawn in words");
 		Check(std::strstr(text, "; 3000 meshes drawn a frame drawn (3000 at most), 0 of them relative to their middles, 1500 more left out far away") != 0,
 			"pace: the meshes of a frame drawn, and those far detail left out");
+		Check(std::strstr(text, "; the scene draw went through 7800 of the level's 23613 meshes a frame drawn") != 0,
+			"pace: the meshes the scene draw went through, of the level's");
 		Frames::Pace smooth;
 		for (int i = 0; i < 600; i++) {
 			Frames::FrameTimes f = Plain(16.7);

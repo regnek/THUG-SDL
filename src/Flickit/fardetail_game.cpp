@@ -177,4 +177,14 @@ namespace FarDetailGame {
 	bool On() {
 		return s_installed && s_on && FarDetail::Active(s_settings);
 	}
+
+	bool Rule(FarDetail::Settings& out, double& pixelsPerSlope) {
+		out = s_settings;
+		pixelsPerSlope = 0.0;
+		if (!On()) {
+			return false;
+		}
+		pixelsPerSlope = FarDetail::PixelsPerSlope(kProj, Height());
+		return pixelsPerSlope > 0.0;
+	}
 }

@@ -11,6 +11,7 @@
 #include "Flickit/flickit.h"
 #include "Flickit/flickit_game.h"
 #include "Flickit/game.h"
+#include "Flickit/areas_game.h"
 #include "Flickit/camrel_game.h"
 #include "Flickit/fardetail_game.h"
 #include "Flickit/worldmap_game.h"
@@ -2100,6 +2101,7 @@ void handleInputEvent(SDL_Event* e) {
 			char configFile[MAX_PATH];
 			getConfigFilePath(configFile);
 			FarDetailGame::Configure(configFile);
+			AreasGame::Configure(configFile);
 		}
 		// Camera-relative drawing of the level on and off, to compare
 		if (CamRelGame::ToggleKey() > 0 && (int)e->key.keysym.scancode == CamRelGame::ToggleKey() && !e->key.repeat) {
@@ -2108,6 +2110,10 @@ void handleInputEvent(SDL_Event* e) {
 		// Far detail off and on, to compare
 		if (FarDetailGame::ToggleKey() > 0 && (int)e->key.keysym.scancode == FarDetailGame::ToggleKey() && !e->key.repeat) {
 			FarDetailGame::Toggle();
+		}
+		// The areas off and on, to compare
+		if (AreasGame::ToggleKey() > 0 && (int)e->key.keysym.scancode == AreasGame::ToggleKey() && !e->key.repeat) {
+			AreasGame::Toggle();
 		}
 		// A run recorded for the fake players, started and stopped
 		if (PlayersGame::RunKey() > 0 && (int)e->key.keysym.scancode == PlayersGame::RunKey() && !e->key.repeat) {

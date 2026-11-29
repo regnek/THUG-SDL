@@ -384,6 +384,20 @@ F9 re-reads the three numbers. The log says what the rule does when the game sta
 
 With the defaults the rule took 10 to 36% of the draws off in Kevin's second set of notes, and the worst views still drew 8000 meshes a frame: most of what such a view draws is New Jersey's own meshes within 8000 units, or big buildings far off. Each draw costs about 5 to 7 microseconds of the processor there (the game's own work for the mesh, Direct3D's and the driver's, and the lock Direct3D takes for every call: the device is made multithreaded, and the game's loading screen draws from a timer of its own at `0x0049B880`, so the lock has to stay). The game already keeps the last texture and render states it set and skips setting them again (`0x004B92F0`, `0x004B96D0`, `0x004B9320`).
 
+### Areas
+The game's scene draw (`0x004BB970`) is called twice for the level every frame drawn, for its opaque meshes (from `0x00497C51`) and for the rest (from `0x00497EF0`), and each time it goes through every mesh of that part of the level's list: the mesh's flags, then the sphere test. So every frame drawn it looks at all 23613 meshes of the joined world, though from anywhere only about a quarter of them pass the test (the loop's first look at each mesh was 3 to 7% of what the watch on the frames saw in Kevin's first notes).
+
+With areas, the level's meshes are sorted into squares of `Areas` units on the ground (by the middle of each mesh), each with a sphere round all of its meshes, once, when the level is first drawn. For each of the two calls every square is put to the game's own test, the near plane and the four sides of the view, read from where the game's sphere test reads them, and with far detail on to far detail's rule too. The scene draw is handed, in place of the level's own list, the meshes of the squares that pass, in the game's order, and the level's own list is put back right after. A square is only left out when none of its meshes could pass the game's test (or far detail would leave out every one of them), so the meshes drawn, and their order, are the same. The scene draw itself is not changed; with the whole list it does not split its opaque meshes into near and far when there are 4096 of them or more, and with the shorter one it does not either. Nothing is loaded or unloaded: the whole world stays in memory as before, and getting from one end of it to the other is as quick as it was.
+
+Worked out from the joined world's own meshes, seen from the places in Kevin's notes, the scene draw goes through about a third of them (7800 a frame drawn of 23613; 321 squares of 2000 units). A mesh bigger than a square, and one the game may move (a matrix of its own, rewritten each frame, colours that wibble), is in no square and always goes through. Every frame drawn 512 of the level's meshes are read again (the whole level in under 50 frames drawn), and one that has moved out of its square goes through from then on. When the level's list changes the squares are made again; a list that changes all the time is left as it is for a while. The game's code there is compared with what is expected first; if it differs nothing is changed. The squares are in `src/Flickit/areas.h`, tested by `tests/areas_test.cpp` (thousands of views of a made-up world, stretched and moved views among them, where no square may be left out with a mesh in it that the game's own test would pass), and the hook in `src/Flickit/areas_game.cpp`.
+
+| Key (`[Render]`) | Default | Meaning |
+| --- | --- | --- |
+| Areas | 2000 | The side of a square, in units. 0: every mesh is looked at, as the game does. 250 to 100000 |
+| AreasKey | 67 | SDL scancode that switches the areas off and on, to compare (67 = F10, 0 = none) |
+
+F9 re-reads the size. The watch on the frames says how many meshes the scene draw went through a frame drawn, and how many the level has.
+
 ### Another Direct3D 9
 `D3D9` in `[Render]` names a Direct3D 9 to draw with instead of the system's: a `d3d9.dll` of another make (the 32-bit one of DXVK, say), by a path of its own or by one from the game's folder (`D3D9=dxvk\d3d9.dll`). Empty, the default, is the system's, as THUG-SDL has always loaded it (by its full path, so a `d3d9.dll` that is only put in the game's folder is not used). The log says which it draws with, and goes back to the system's if the one named does not load. Whether THUG runs well on another one has not been tried.
 
@@ -391,7 +405,7 @@ With the defaults the rule took 10 to 36% of the draws off in Kevin's second set
 
 When the game runs slow, the DLL writes down where the time went. It marks every frame (where the first pad is read), the first mesh drawn in it and the end of the drawing, and times Direct3D's draw call for every mesh. And a second thread looks at the game's thread about once a millisecond: it stops it for a moment, notes the address it is running at and the last call in the game's or the mod's code that led there, and lets it go. Stretches of ten seconds are summed up. A frame here is the game's: its logic runs 60 times a second, and when the drawing does not keep up the game skips the drawing of a frame, so the frames drawn are counted apart. A stretch that ran slow (fewer than 50 frames drawn a second, a twentieth of its frames over 33 ms, or one frame of 100 ms) goes into `flickit_watchdog.txt` on lines that start "Frames:":
 
-- the frames: how many, how many of them were drawn, how long each, the longest one and where its time went, how many meshes a frame drawn had (and how many more far detail left out), and how a frame splits into what comes before the level is drawn, the drawing (with the time inside Direct3D's draw calls and the mod's own work for them) and what comes after it, where the frame is shown;
+- the frames: how many, how many of them were drawn, how long each, the longest one and where its time went, how many meshes a frame drawn had (and how many more far detail left out), how many the scene draw went through (see Areas), and how a frame splits into what comes before the level is drawn, the drawing (with the time inside Direct3D's draw calls and the mod's own work for them) and what comes after it, where the frame is shown;
 - where the game's thread was: by module (the game, the mod, Direct3D, the graphics driver, Windows), the places seen most, and where they were called from;
 - the same again for the looks that fell late in a frame that ran long, which is where a hitch shows.
 
@@ -523,6 +537,7 @@ Everything the mod adds is in `src/Flickit/`. Of THUG-SDL's own files it changes
 | The map and the cards | `worldmap.h`, `gamefiles.h` | `worldmap_game.cpp` |
 | Camera-relative drawing | `camrel.h` | `camrel_game.cpp` |
 | Far detail | `fardetail.h` | `fardetail_game.cpp` |
+| Areas | `areas.h` | `areas_game.cpp` |
 | Memory for big levels | `nodenames.h`, `facelist.h` | `memory.cpp`, `bigworld.cpp` |
 | The guard | `guard.h` | `guard_game.cpp` |
 | The watch on the frames | `frames.h` | `frames_game.cpp` |

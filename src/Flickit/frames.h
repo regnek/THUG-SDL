@@ -210,6 +210,8 @@ namespace Frames {
 		uint32_t draws;         // meshes drawn
 		uint32_t shifted;       // of them, drawn relative to their middles
 		uint32_t leftOut;       // meshes the game would have drawn, left out by far detail
+		uint32_t looked;        // meshes of the level the scene draw went through ...
+		uint32_t meshes;        // ... of the level's meshes in the groups it drew (0: not known)
 		bool shown;             // the frame was drawn and shown (when the game is behind, it skips the drawing)
 	};
 
@@ -230,6 +232,8 @@ namespace Frames {
 		uint64_t draws;
 		uint64_t shifted;
 		uint64_t leftOut;
+		uint64_t looked;
+		uint64_t meshes;
 		uint32_t mostDraws;
 	};
 
@@ -266,6 +270,8 @@ namespace Frames {
 			m_p.draws += f.draws;
 			m_p.shifted += f.shifted;
 			m_p.leftOut += f.leftOut;
+			m_p.looked += f.looked;
+			m_p.meshes += f.meshes;
 			if (f.draws > m_p.mostDraws) {
 				m_p.mostDraws = f.draws;
 			}
@@ -412,6 +418,11 @@ namespace Frames {
 			if (p.leftOut) {
 				n += Str::Format(out + n, size - n, ", %.0f more left out far away", (double)p.leftOut / per);
 			}
+		}
+		if (p.meshes) {
+			const double per = (double)(p.shown ? p.shown : p.frames);
+			n += Str::Format(out + n, size - n, "; the scene draw went through %.0f of the level's %.0f meshes a frame%s",
+				(double)p.looked / per, (double)p.meshes / per, p.shown ? " drawn" : "");
 		}
 		if (p.parted) {
 			const double k = 1.0 / p.parted;
